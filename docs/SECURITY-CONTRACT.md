@@ -1,5 +1,7 @@
 # Agent security contract
 
+When upgrading Agent 0.4.0-alpha.1 to 0.5.0-alpha.1, the installation owns the [shared update root](UPDATES.md#provisioning-the-shared-agent-root). Game registration grants no authority to replace that root. Preserve trusted update state across upgrades.
+
 ## What acceptance means
 
 A valid Agent report proves that a holder of the session key signed the canonical report, the report was bound to the expected session and fresh challenge, and its sequence and digest chain were accepted. It does not prove the observations are honest or that the client is cheat-free.

@@ -1,5 +1,7 @@
 # Engine integration
 
+When upgrading from Agent 0.4.0-alpha.1, install Agent 0.5.0-alpha.1 and pair the exported game with the Core 0.5.0-alpha.1 adapter and the matching probe. Follow [installation](INSTALLING.md) and [compatibility](COMPATIBILITY.md), then exercise launch, disconnect and recovery with a test registration.
+
 Games should normally be started by Certael Agent. On Unix, the Agent passes an inherited socket descriptor through `CERTAEL_AGENT_FD`; the descriptor is not a network listener. Windows passes separate read/write anonymous-pipe handles and restricts child inheritance to only those handles.
 
 The engine adapter must:

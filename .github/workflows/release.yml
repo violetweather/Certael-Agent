@@ -25,6 +25,7 @@ jobs:
             artifact: certael-agent-macos-x86_64
             target: x86_64-apple-darwin
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { persist-credentials: false }
@@ -70,13 +71,13 @@ jobs:
           cp "target/${{ matrix.target }}/release/certael-agent" dist/
           cp "target/${{ matrix.target }}/release/certael-agent-launcher" dist/
           cp target/${{ matrix.target }}/release/libcertael_agent_probe.* dist/ 2>/dev/null || true
-          cp README.md LICENSE include/certael_agent_probe.h release/compatibility-v1.json dist/
+          cp README.md AGENTS.md SECURITY.md LICENSE crates/certael-agent/src/ui/fonts/OFL.txt include/certael_agent_probe.h release/compatibility-v1.json dist/
           cp -R install dist/
           cp -R examples dist/
           mkdir -p dist/docs
           cp docs/INSTALLING.md docs/UPDATES.md docs/COMPATIBILITY.md docs/PROTOCOL.md \
             docs/ENGINE-INTEGRATION.md docs/SECURITY-CONTRACT.md docs/TUF-CEREMONY.md \
-            docs/LAUNCH-SPLASH.md dist/docs/
+            docs/LAUNCH-SPLASH.md docs/ROADMAP.md docs/CLIENT-INTEGRITY.md dist/docs/
           tar -C dist -czf "${{ matrix.artifact }}.tar.gz" .
       - name: Notarize stable macOS archive
         if: runner.os == 'macOS' && startsWith(github.ref_name, 'v1.')
@@ -112,11 +113,11 @@ jobs:
           Copy-Item "target/${{ matrix.target }}/release/certael-agent.exe" dist/
           Copy-Item "target/${{ matrix.target }}/release/certael-agent-launcher.exe" dist/
           Copy-Item "target/${{ matrix.target }}/release/certael_agent_probe.dll" dist/
-          Copy-Item README.md,LICENSE,include/certael_agent_probe.h,release/compatibility-v1.json dist/
+          Copy-Item README.md,AGENTS.md,SECURITY.md,LICENSE,crates/certael-agent/src/ui/fonts/OFL.txt,include/certael_agent_probe.h,release/compatibility-v1.json dist/
           Copy-Item install -Destination dist/install -Recurse
           Copy-Item examples -Destination dist/examples -Recurse
           New-Item -ItemType Directory -Force dist/docs
-          Copy-Item docs/INSTALLING.md,docs/UPDATES.md,docs/COMPATIBILITY.md,docs/PROTOCOL.md,docs/ENGINE-INTEGRATION.md,docs/SECURITY-CONTRACT.md,docs/TUF-CEREMONY.md,docs/LAUNCH-SPLASH.md dist/docs/
+          Copy-Item docs/INSTALLING.md,docs/UPDATES.md,docs/COMPATIBILITY.md,docs/PROTOCOL.md,docs/ENGINE-INTEGRATION.md,docs/SECURITY-CONTRACT.md,docs/TUF-CEREMONY.md,docs/LAUNCH-SPLASH.md,docs/ROADMAP.md,docs/CLIENT-INTEGRITY.md dist/docs/
           Compress-Archive -Path dist/* -DestinationPath "${{ matrix.artifact }}.zip"
       - name: Smoke packaged Windows
         if: runner.os == 'Windows'
@@ -137,6 +138,7 @@ jobs:
   publish:
     needs: [build]
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     permissions:
       contents: write
       id-token: write

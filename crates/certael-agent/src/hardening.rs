@@ -1,4 +1,34 @@
 use anyhow::{bail, Result};
+#[cfg(windows)]
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Set when a compatibility layer (Wine or Proton) could not apply a mitigation.
+#[cfg(windows)]
+static DEGRADED: AtomicBool = AtomicBool::new(false);
+
+/// True when the Agent runs with reduced process hardening under Wine or Proton.
+/// Reported to the server as `agent.hardening=degraded`.
+pub fn degraded() -> bool {
+    #[cfg(windows)]
+    {
+        DEGRADED.load(Ordering::Relaxed)
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Marks hardening as degraded when running under a compatibility layer; fails otherwise.
+#[cfg(windows)]
+pub(crate) fn tolerate_on_compatibility_layer(reason: &str) -> Result<()> {
+    if certael_agent_platform::host_environment().is_compatibility_layer() {
+        DEGRADED.store(true, Ordering::Relaxed);
+        eprintln!("certael-agent: compatibility layer could not apply {reason}; continuing with reduced hardening");
+        return Ok(());
+    }
+    bail!("failed to enable Agent {reason}")
+}
 
 pub fn apply() -> Result<()> {
     #[cfg(unix)]
@@ -37,10 +67,7 @@ fn apply_windows() -> Result<()> {
             && dep_flags & PROCESS_DEP_ENABLE != 0
     };
     if !dep_is_enabled && unsafe { SetProcessDEPPolicy(PROCESS_DEP_ENABLE) } == 0 {
-        bail!(
-            "failed to enable Agent DEP policy: {}",
-            std::io::Error::last_os_error()
-        );
+        tolerate_on_compatibility_layer("DEP policy")?;
     }
     for (policy, flags, reason) in [
         (
@@ -63,7 +90,7 @@ fn apply_windows() -> Result<()> {
             )
         } == 0
         {
-            bail!("failed to enable Agent {reason}");
+            tolerate_on_compatibility_layer(reason)?;
         }
     }
     Ok(())

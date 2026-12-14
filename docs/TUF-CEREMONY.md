@@ -1,5 +1,9 @@
 # TUF root ceremony and release evidence
 
+For [the 0.5.0-alpha.1 upgrade](INSTALLING.md#upgrade-from-04), preserve the installation-owned root and metadata. A routine binary upgrade does not require a new root ceremony.
+
+After the ceremony, provision only the verified public root using the [installation procedure](UPDATES.md#provisioning-the-shared-agent-root). Keep publisher registration roots separate. Preserve the active root and metadata during a package update.
+
 Stable 1.0 updates require a witnessed offline root ceremony. This document is
 a runbook; checking the roadmap gate requires carrying it out with real
 operator-controlled keys and publishing the non-secret evidence.

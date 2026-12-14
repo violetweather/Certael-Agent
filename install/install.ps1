@@ -1,10 +1,14 @@
 param(
     [string]$Prefix = "$env:ProgramFiles\Certael",
-    [string]$Version = "0.4.0-alpha.1",
+    [string]$Version = "0.5.0-alpha.1",
     [string]$Registration,
     [string]$PublisherTrustStore,
     [string]$UpdateRoot,
-    [string]$GameRoot
+    [string]$GameRoot,
+    [string]$AgentUpdateRoot,
+    [string]$AgentUpdatePqKey,
+    [ValidatePattern('^[0-9a-fA-F]{64}$')]
+    [string]$PublisherCertificateSha256
 )
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$') {
@@ -48,7 +52,53 @@ $source = Split-Path -Parent $PSScriptRoot
                 Copy-Item -LiteralPath $candidate -Destination $temporary
             }
         }
-        & (Join-Path $temporary 'certael-agent.exe') --help | Out-Null
+        Copy-Item -LiteralPath $launcher -Destination $temporary
+        if ($PublisherCertificateSha256) {
+            foreach ($name in @('certael-agent.exe','certael-agent-launcher.exe','certael_agent_probe.dll')) {
+                $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path $temporary $name)
+                if ($signature.Status -ne 'Valid') { throw "Signature verification failed for $name." }
+                $hash = [System.Security.Cryptography.SHA256]::Create()
+                try {
+                    $digest = [BitConverter]::ToString($hash.ComputeHash($signature.SignerCertificate.RawData)).Replace('-','')
+                    if ($digest -ne $PublisherCertificateSha256) { throw "Unexpected publisher for $name." }
+                } finally { $hash.Dispose() }
+            }
+        }
+        $stagedAgent = Join-Path $temporary 'certael-agent.exe'
+        & $stagedAgent --help | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Agent readiness check failed.' }
+        & $stagedAgent update-status --install-root $Prefix --require-no-pending | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Resolve the existing activation state before installing.' }
+        $pin = Join-Path $Prefix 'agent-update-ml-dsa-65.pem'
+        if ($AgentUpdatePqKey) {
+            $key = Get-Item -LiteralPath $AgentUpdatePqKey -Force
+            if ($key.PSIsContainer -or ($key.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                $key.Length -gt 8192 -or (Test-Path -LiteralPath $pin)) {
+                throw 'Expected a new regular Agent public key. Omit -AgentUpdatePqKey on upgrades.'
+            }
+            $stagedPin = Join-Path $temporary 'update-pin.pem'
+            Copy-Item -LiteralPath $key.FullName -Destination $stagedPin
+            & $stagedAgent check-update-pin $stagedPin
+            if ($LASTEXITCODE -ne 0) { throw 'Invalid Agent update key.' }
+        } elseif (Test-Path -LiteralPath $pin) {
+            & $stagedAgent check-update-pin $pin
+            if ($LASTEXITCODE -ne 0) { throw 'Invalid installed Agent update key.' }
+        }
+        if ($AgentUpdateRoot) {
+            $publicRoot = Get-Item -LiteralPath $AgentUpdateRoot -Force
+            if ($publicRoot.PSIsContainer -or ($publicRoot.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                $publicRoot.Length -lt 1 -or $publicRoot.Length -gt 1MB) {
+                throw 'Expected a regular Agent public root file up to 1 MiB.'
+            }
+            $anchor = Join-Path $Prefix 'agent-update-root.json'
+            if (Test-Path -LiteralPath $anchor) {
+                throw 'An Agent root already exists. Omit -AgentUpdateRoot on upgrades.'
+            }
+            $stagedRoot = Join-Path $temporary 'agent-update-root.json'
+            Copy-Item -LiteralPath $publicRoot.FullName -Destination $stagedRoot
+            [IO.File]::Move($stagedRoot, $anchor)
+        }
+        if ($AgentUpdatePqKey) { [IO.File]::Move($stagedPin, $pin) }
         Move-Item -LiteralPath $temporary -Destination $destination
     }
     finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -Recurse -Force $temporary } }
@@ -56,7 +106,8 @@ $source = Split-Path -Parent $PSScriptRoot
     & (Join-Path $destination 'certael-agent.exe') register-installed-version `
         --install-root $Prefix --version $Version --installed-name certael-agent.exe --activate
 
-    Copy-Item -LiteralPath $launcher `
+    if ($LASTEXITCODE -ne 0) { throw 'Agent registration failed.' }
+    Copy-Item -LiteralPath (Join-Path $destination 'certael-agent-launcher.exe') `
         -Destination (Join-Path $Prefix 'certael-agent.exe.new') -Force
     Move-Item -LiteralPath (Join-Path $Prefix 'certael-agent.exe.new') `
         -Destination (Join-Path $Prefix 'certael-agent.exe') -Force
@@ -65,5 +116,6 @@ $source = Split-Path -Parent $PSScriptRoot
         & (Join-Path $Prefix 'certael-agent.exe') register-game `
             --registration $Registration --publisher-trust-store $PublisherTrustStore `
             --update-root $UpdateRoot --game-root $GameRoot
+        if ($LASTEXITCODE -ne 0) { throw 'Game registration failed.' }
     }
 Write-Host "Installed Certael Agent $Version at $Prefix"

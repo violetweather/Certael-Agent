@@ -1,5 +1,17 @@
 # Agent protocol v1
 
+The direct upgrade from Agent 0.4.0-alpha.1 to 0.5.0-alpha.1 keeps protocol v1. Test a signed launch and revocation with the existing keys before switching formats.
+
+The optional [hybrid grant](CLIENT-INTEGRITY.md#grant-keys) keeps the v1
+envelope. Policy, launch, build manifest and revocation signatures under a
+pinned ID contain byte 2, 64 Ed25519 bytes and 3,309 ML-DSA-65 bytes.
+Each signs the concatenation of `certael.agent.hybrid.v2\0`, the one-byte
+length of the ASCII key ID, that ID, the corresponding v1 domain including
+its null terminator, and the canonical claims. Both must pass. Game
+registrations and ephemeral reports keep their existing Ed25519 signatures.
+
+The [0.5.0-alpha.1 installation](INSTALLING.md) retains protocol v1. Record product versions and wire versions separately when checking a new game build.
+
 The normative schema is mirrored by `certael.agent.v1` in Certael Core. Production messages use deterministic Protobuf encoding with a 64 KiB limit. JSON is diagnostic only.
 
 Signature domains are:

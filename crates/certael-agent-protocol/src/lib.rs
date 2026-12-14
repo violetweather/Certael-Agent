@@ -509,6 +509,8 @@ pub struct VerificationKey {
 
 pub struct VerificationKeyRing {
     keys: Vec<VerificationKey>,
+    hybrid: std::collections::BTreeMap<String, ml_dsa::VerifyingKey<ml_dsa::MlDsa65>>,
+    require_hybrid_grants: bool,
 }
 
 impl VerificationKeyRing {
@@ -530,7 +532,65 @@ impl VerificationKeyRing {
                 return Err(ProtocolError::InvalidField("duplicate_key_id"));
             }
         }
-        Ok(Self { keys })
+        Ok(Self {
+            keys,
+            hybrid: Default::default(),
+            require_hybrid_grants: false,
+        })
+    }
+
+    /// Pin both verification algorithms to one trust-store ID before accepting any grant.
+    pub fn with_hybrid_grants(
+        mut self,
+        pins: Vec<(String, Vec<u8>)>,
+        required: bool,
+    ) -> Result<Self, ProtocolError> {
+        use ml_dsa::KeyInit;
+        for (id, bytes) in pins {
+            if !identifier(&id)
+                || !self.keys.iter().any(|v| v.key_id == id)
+                || self.hybrid.contains_key(&id)
+            {
+                return Err(ProtocolError::InvalidField("hybrid_id"));
+            }
+            let key = ml_dsa::VerifyingKey::<ml_dsa::MlDsa65>::new_from_slice(&bytes)
+                .map_err(|_| ProtocolError::InvalidField("ml_dsa_65_public_key"))?;
+            self.hybrid.insert(id, key);
+        }
+        if required && self.hybrid.is_empty() {
+            return Err(ProtocolError::UnknownKey);
+        }
+        self.require_hybrid_grants = required;
+        Ok(self)
+    }
+
+    fn verify_grant(
+        &self,
+        domain: &[u8],
+        claims: &[u8],
+        signature: &[u8],
+        id: &str,
+        now: i64,
+    ) -> Result<(), ProtocolError> {
+        let classical = self.resolve(id, now)?;
+        let Some(pq) = self.hybrid.get(id) else {
+            if self.require_hybrid_grants {
+                return Err(ProtocolError::UnknownKey);
+            }
+            return verify_signed_bytes(domain, claims, signature, classical);
+        };
+        if signature.len() != 3374 || signature[0] != 2 {
+            return Err(ProtocolError::InvalidSignature);
+        }
+        let message = hybrid_message(id, domain, claims);
+        let ed = Signature::from_slice(&signature[1..65])
+            .map_err(|_| ProtocolError::InvalidSignature)?;
+        classical
+            .verify_strict(&message, &ed)
+            .map_err(|_| ProtocolError::InvalidSignature)?;
+        let sig = ml_dsa::Signature::<ml_dsa::MlDsa65>::try_from(&signature[65..])
+            .map_err(|_| ProtocolError::InvalidSignature)?;
+        ml_dsa::Verifier::verify(pq, &message, &sig).map_err(|_| ProtocolError::InvalidSignature)
     }
 
     fn resolve(&self, key_id: &str, now_unix: i64) -> Result<&VerifyingKey, ProtocolError> {
@@ -553,11 +613,12 @@ pub fn verify_policy(
 ) -> Result<AgentPolicyClaimsV1, ProtocolError> {
     let claims: AgentPolicyClaimsV1 = decode_canonical(&signed.claims)?;
     validate_policy(&claims, now_unix)?;
-    verify_signed_bytes(
+    keys.verify_grant(
         POLICY_DOMAIN,
         &signed.claims,
         &signed.signature,
-        keys.resolve(&signed.key_id, now_unix)?,
+        &signed.key_id,
+        now_unix,
     )?;
     Ok(claims)
 }
@@ -569,11 +630,12 @@ pub fn verify_launch_grant(
 ) -> Result<AgentLaunchGrantClaimsV1, ProtocolError> {
     let claims: AgentLaunchGrantClaimsV1 = decode_canonical(&signed.claims)?;
     validate_launch_grant(&claims, now_unix)?;
-    verify_signed_bytes(
+    keys.verify_grant(
         LAUNCH_DOMAIN,
         &signed.claims,
         &signed.signature,
-        keys.resolve(&signed.key_id, now_unix)?,
+        &signed.key_id,
+        now_unix,
     )?;
     Ok(claims)
 }
@@ -585,11 +647,12 @@ pub fn verify_build_manifest(
 ) -> Result<BuildManifestClaimsV1, ProtocolError> {
     let claims: BuildManifestClaimsV1 = decode_canonical(&signed.claims)?;
     validate_build_manifest(&claims, now_unix)?;
-    verify_signed_bytes(
+    keys.verify_grant(
         BUILD_MANIFEST_DOMAIN,
         &signed.claims,
         &signed.signature,
-        keys.resolve(&signed.key_id, now_unix)?,
+        &signed.key_id,
+        now_unix,
     )?;
     Ok(claims)
 }
@@ -668,11 +731,12 @@ pub fn verify_revocation(
     {
         return Err(ProtocolError::InvalidField("revocation"));
     }
-    verify_signed_bytes(
+    keys.verify_grant(
         REVOCATION_DOMAIN,
         &signed.claims,
         &signed.signature,
-        keys.resolve(&signed.key_id, now_unix)?,
+        &signed.key_id,
+        now_unix,
     )?;
     Ok(claims)
 }
@@ -725,7 +789,8 @@ pub fn evaluate_compatibility(
         .find(|rule| rule.product == product_value);
     if manifest.revocations.iter().any(|revocation| {
         revocation.product == product_value
-            && revocation.version == current_version
+            && semver::Version::parse(&revocation.version)
+                .is_ok_and(|version| version.cmp_precedence(&current).is_eq())
             && now_unix >= revocation.effective_at_unix
     }) {
         return compatibility_decision(
@@ -898,6 +963,17 @@ fn launch_component_error(component: &'static str, source: ProtocolError) -> Pro
         component,
         source: Box::new(source),
     }
+}
+
+fn hybrid_message(id: &str, domain: &[u8], claims: &[u8]) -> Vec<u8> {
+    [
+        b"certael.agent.hybrid.v2\0".as_slice(),
+        &[id.len() as u8],
+        id.as_bytes(),
+        domain,
+        claims,
+    ]
+    .concat()
 }
 
 fn verify_signed_bytes(
@@ -1786,6 +1862,8 @@ mod tests {
         assert_eq!(decide("0.1.0"), CompatibilityStateV1::UpdateRequired);
         assert_eq!(decide("0.2.0"), CompatibilityStateV1::Deprecated);
         assert_eq!(decide("0.2.1"), CompatibilityStateV1::Revoked);
+        assert_eq!(decide("0.2.1+linux.42"), CompatibilityStateV1::Revoked);
+        assert_ne!(decide("0.2.1-rc.1"), CompatibilityStateV1::Revoked);
         assert_eq!(decide("0.3.0-alpha.1"), CompatibilityStateV1::Supported);
     }
 }

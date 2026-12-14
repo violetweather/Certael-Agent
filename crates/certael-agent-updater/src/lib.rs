@@ -36,6 +36,8 @@ pub enum UpdateError {
     Installation,
     #[error("update activation state is invalid")]
     InvalidActivationState,
+    #[error("resolve the pending update before installing another version")]
+    PendingUpdate,
     #[error("no valid update is pending")]
     NoPendingUpdate,
     #[error("no valid previous update is available")]
@@ -51,6 +53,8 @@ pub struct InstallConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VerifiedReleaseTarget {
+    /// SHA-256 from the signed target description, before staging.
+    pub sha256: String,
     pub path: PathBuf,
     pub version: String,
     pub channel: String,
@@ -98,6 +102,33 @@ pub async fn verify_and_stage(config: &UpdateConfig) -> Result<PathBuf, UpdateEr
 pub async fn verify_and_stage_release(
     config: &UpdateConfig,
 ) -> Result<VerifiedReleaseTarget, UpdateError> {
+    verified_release(config, None).await
+}
+
+/// Parse only a dedicated, local public pin, independent of TUF distribution.
+pub fn read_update_pin(path: &Path) -> Result<ml_dsa::VerifyingKey<ml_dsa::MlDsa65>, UpdateError> {
+    use base64::Engine;
+    use ml_dsa::KeyInit;
+    let meta = std::fs::symlink_metadata(path).map_err(|_| UpdateError::TrustedRoot)?;
+    if !meta.is_file() || meta.len() > 4096 {
+        return Err(UpdateError::TrustedRoot);
+    }
+    let text = std::fs::read_to_string(path).map_err(|_| UpdateError::TrustedRoot)?;
+    let pem = text
+        .trim()
+        .strip_prefix("-----BEGIN CERTAEL ML-DSA-65 PUBLIC KEY-----")
+        .and_then(|s| s.strip_suffix("-----END CERTAEL ML-DSA-65 PUBLIC KEY-----"))
+        .ok_or(UpdateError::TrustedRoot)?;
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(pem.split_whitespace().collect::<String>())
+        .map_err(|_| UpdateError::TrustedRoot)?;
+    ml_dsa::VerifyingKey::new_from_slice(&raw).map_err(|_| UpdateError::TrustedRoot)
+}
+
+async fn verified_release(
+    config: &UpdateConfig,
+    install_root: Option<&Path>,
+) -> Result<VerifiedReleaseTarget, UpdateError> {
     validate(config)?;
     let metadata = tokio::fs::metadata(&config.trusted_root)
         .await
@@ -135,9 +166,14 @@ pub async fn verify_and_stage_release(
     let target =
         TargetName::new(&config.target_name).map_err(|_| UpdateError::InvalidConfiguration)?;
     let metadata = repository
-        .all_targets()
-        .find_map(|(candidate, metadata)| (candidate == &target).then_some(metadata))
-        .ok_or(UpdateError::TargetMissing)?;
+        .targets()
+        .signed
+        .find_target(&target, false)
+        .map_err(|_| UpdateError::TargetMissing)?;
+    let sha256 = hex::encode(metadata.hashes.sha256.as_ref());
+    if !valid_digest(&sha256) {
+        return Err(UpdateError::Verification);
+    }
     let custom_string = |name: &str| {
         metadata
             .custom
@@ -150,16 +186,96 @@ pub async fn verify_and_stage_release(
     let version = custom_string("version")?;
     let channel = custom_string("channel")?;
     let platform = custom_string("platform")?;
+    if let Some(root) = install_root {
+        let path = root.join("agent-update-ml-dsa-65.pem");
+        match std::fs::symlink_metadata(&path) {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => (),
+            Err(_) => return Err(UpdateError::TrustedRoot),
+            Ok(_) => {
+                let key = read_update_pin(&path)?;
+                if !safe_component(&config.target_name) {
+                    return Err(UpdateError::Verification);
+                }
+                let encoded = metadata
+                    .custom
+                    .get("ml_dsa_65")
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|s| s.len() == 6618)
+                    .ok_or(UpdateError::Verification)?;
+                let bytes = hex::decode(encoded).map_err(|_| UpdateError::Verification)?;
+                let sig = ml_dsa::Signature::<ml_dsa::MlDsa65>::try_from(bytes.as_slice())
+                    .map_err(|_| UpdateError::Verification)?;
+                let message = format!(
+                    "certael.agent.target.v1\0{}\0{version}\0{channel}\0{platform}\0{sha256}",
+                    config.target_name
+                );
+                ml_dsa::Verifier::verify(&key, message.as_bytes(), &sig)
+                    .map_err(|_| UpdateError::Verification)?;
+            }
+        }
+    }
     repository
         .save_target(&target, &config.staging_directory, Prefix::None)
         .await
         .map_err(|_| UpdateError::Verification)?;
     Ok(VerifiedReleaseTarget {
+        sha256,
         path: config.staging_directory.join(target.resolved()),
         version,
         channel,
         platform,
     })
+}
+
+/// A game can select a mirror and channel but cannot grant permission to
+/// replace the shared Agent. Only the installer provisions this public root.
+pub fn installation_update_config(
+    install_root: &Path,
+    metadata_base_url: Url,
+    targets_base_url: Url,
+    target_name: String,
+) -> UpdateConfig {
+    UpdateConfig {
+        trusted_root: install_root.join("agent-update-root.json"),
+        metadata_base_url,
+        targets_base_url,
+        datastore: install_root.join("updates/metadata"),
+        staging_directory: install_root.join("updates/staging"),
+        target_name,
+    }
+}
+
+fn validate_installation_source(update: &UpdateConfig, root: &Path) -> Result<(), UpdateError> {
+    let expected = installation_update_config(
+        root,
+        update.metadata_base_url.clone(),
+        update.targets_base_url.clone(),
+        update.target_name.clone(),
+    );
+    if update.trusted_root != expected.trusted_root
+        || update.datastore != expected.datastore
+        || update.staging_directory != expected.staging_directory
+    {
+        return Err(UpdateError::InvalidConfiguration);
+    }
+    canonical_install_root(root)?;
+    let anchor =
+        std::fs::symlink_metadata(&expected.trusted_root).map_err(|_| UpdateError::TrustedRoot)?;
+    if !anchor.is_file() || anchor.file_type().is_symlink() {
+        return Err(UpdateError::TrustedRoot);
+    }
+    for directory in [
+        root.join("updates"),
+        expected.datastore,
+        expected.staging_directory,
+    ] {
+        match std::fs::symlink_metadata(directory) {
+            Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return Err(UpdateError::InvalidConfiguration),
+        }
+    }
+    Ok(())
 }
 
 pub async fn verify_stage_and_install_automatic(
@@ -169,11 +285,11 @@ pub async fn verify_stage_and_install_automatic(
     expected_channel: &str,
     expected_platform: &str,
 ) -> Result<PathBuf, UpdateError> {
-    let release = verify_and_stage_release(update).await?;
+    validate_installation_source(update, install_root)?;
+    let release = verified_release(update, Some(install_root)).await?;
     if release.channel != expected_channel || release.platform != expected_platform {
         return Err(UpdateError::Verification);
     }
-    let expected_sha256 = hash_file(&release.path)?;
     install_verified_target(
         &release.path,
         &InstallConfig {
@@ -181,7 +297,7 @@ pub async fn verify_stage_and_install_automatic(
             version: release.version,
             installed_name: installed_name.to_owned(),
         },
-        &expected_sha256,
+        &release.sha256,
     )
 }
 
@@ -191,9 +307,11 @@ pub async fn verify_stage_and_install(
     update: &UpdateConfig,
     install: &InstallConfig,
 ) -> Result<PathBuf, UpdateError> {
-    let staged = verify_and_stage(update).await?;
-    let expected_sha256 = hash_file(&staged)?;
-    install_verified_target(&staged, install, &expected_sha256)
+    let release = verified_release(update, Some(&install.install_root)).await?;
+    if release.version != install.version {
+        return Err(UpdateError::Verification);
+    }
+    install_verified_target(&release.path, install, &release.sha256)
 }
 
 fn install_verified_target(
@@ -354,6 +472,9 @@ pub fn register_existing_version(
     };
     verify_slot(&root, &slot)?;
     let mut state = read_activation_state_canonical(&root)?;
+    if state.pending.is_some() {
+        return Err(UpdateError::PendingUpdate);
+    }
     if state.active.is_none() {
         state.active = Some(slot);
     } else if state.active.as_ref() != Some(&slot) {
@@ -370,14 +491,24 @@ pub fn register_existing_version(
 /// Resolves and re-verifies the executable selected by the atomic activation
 /// state. Launchers must call this on every start, never trust a stale path.
 pub fn active_target(install_root: &Path) -> Result<PathBuf, UpdateError> {
+    Ok(active_selection(install_root)?.0)
+}
+
+/// Return the verified path and the version from the same activation snapshot.
+pub fn active_selection(install_root: &Path) -> Result<(PathBuf, String), UpdateError> {
     let root = canonical_install_root(install_root)?;
-    let state = recover(&root)?;
+    let state = read_activation_state_canonical(&root)?;
     let active = state.active.ok_or(UpdateError::InvalidActivationState)?;
-    verify_slot(&root, &active)?;
-    let target = root.join(active.relative_path);
-    target
-        .canonicalize()
-        .map_err(|_| UpdateError::InvalidActivationState)
+    // Players normally have read-only access to a shared installation.
+    // Only attempt a state change when a damaged active slot needs recovery.
+    if let Ok(target) = verify_slot(&root, &active) {
+        return Ok((target, active.version));
+    }
+    let recovered = recover(&root)?;
+    let selected = recovered
+        .active
+        .ok_or(UpdateError::InvalidActivationState)?;
+    Ok((verify_slot(&root, &selected)?, selected.version))
 }
 
 fn read_activation_state_canonical(install_root: &Path) -> Result<ActivationState, UpdateError> {
@@ -420,7 +551,9 @@ fn write_activation_state(root: &Path, state: &ActivationState) -> Result<(), Up
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        file.set_permissions(std::fs::Permissions::from_mode(0o600))
+        // This file contains only slot names, relative paths and public digests.
+        // A non-owner must be able to verify it, but never modify it.
+        file.set_permissions(std::fs::Permissions::from_mode(0o644))
             .map_err(|_| UpdateError::Installation)?;
     }
     let result = file
@@ -491,7 +624,7 @@ fn hash_file(path: &Path) -> Result<String, UpdateError> {
     Ok(hex::encode(hasher.finalize()))
 }
 
-fn verify_slot(root: &Path, slot: &ActivationSlot) -> Result<(), UpdateError> {
+fn verify_slot(root: &Path, slot: &ActivationSlot) -> Result<PathBuf, UpdateError> {
     validate_slot(slot)?;
     let target = root.join(&slot.relative_path);
     let canonical = target
@@ -500,7 +633,7 @@ fn verify_slot(root: &Path, slot: &ActivationSlot) -> Result<(), UpdateError> {
     if !canonical.starts_with(root) || hash_file(&canonical)? != slot.sha256 {
         return Err(UpdateError::Verification);
     }
-    Ok(())
+    Ok(canonical)
 }
 
 fn validate_install(config: &InstallConfig, expected_sha256: &str) -> Result<(), UpdateError> {
@@ -662,6 +795,39 @@ mod tests {
     }
 
     #[test]
+    fn shared_updates_require_the_installation_root_and_state() {
+        let dir = std::env::temp_dir().join(format!(
+            "certael-source-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        let game = config();
+        let mut update = installation_update_config(
+            &dir,
+            game.metadata_base_url,
+            game.targets_base_url,
+            game.target_name,
+        );
+        assert!(matches!(
+            validate_installation_source(&update, &dir),
+            Err(UpdateError::TrustedRoot)
+        ));
+        std::fs::write(&update.trusted_root, b"fixture").unwrap();
+        validate_installation_source(&update, &dir).unwrap();
+        let original = update.clone();
+        update.trusted_root = game.trusted_root;
+        assert!(validate_installation_source(&update, &dir).is_err());
+        update = original;
+        update.datastore = game.datastore;
+        assert!(validate_installation_source(&update, &dir).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn requires_https_and_absolute_state_paths() {
         assert!(validate(&config()).is_ok());
         let mut insecure = config();
@@ -721,6 +887,17 @@ mod tests {
         let state = rollback(&root).unwrap();
         assert_eq!(state.active.as_ref().unwrap().version, "1.0.0");
 
+        assert_eq!(active_selection(&root).unwrap().1, "1.0.0");
+        // A normal launch must not replace the shared state file.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{MetadataExt, PermissionsExt};
+            let path = root.join("activation.json");
+            let before = std::fs::metadata(&path).unwrap();
+            assert_eq!(before.permissions().mode() & 0o777, 0o644);
+            active_target(&root).unwrap();
+            assert_eq!(std::fs::metadata(path).unwrap().ino(), before.ino());
+        }
         std::fs::write(root.join("versions/1.1.0/certael-agent"), b"tampered").unwrap();
         let state = recover(&root).unwrap();
         assert_eq!(state.active.as_ref().unwrap().version, "1.0.0");
@@ -754,6 +931,11 @@ mod tests {
         let staged = register_existing_version(&root, "1.1.0", "certael-agent", false).unwrap();
         assert_eq!(staged.active.as_ref().unwrap().version, "1.0.0");
         assert_eq!(staged.pending.as_ref().unwrap().version, "1.1.0");
+        assert!(matches!(
+            register_existing_version(&root, "1.1.0", "certael-agent", true),
+            Err(UpdateError::PendingUpdate)
+        ));
+        assert_eq!(read_activation_state(&root).unwrap(), staged);
         assert_eq!(
             activate_pending(&root).unwrap().active.unwrap().version,
             "1.1.0"

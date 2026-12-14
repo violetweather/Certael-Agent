@@ -39,3 +39,7 @@ No neon security theater, alarm-heavy red dashboards, fake progress, premature â
 ## Accessibility & Inclusion
 
 Meet WCAG 2.2 AA. All states, progress, and severity must remain understandable without color; keyboard operation, visible focus, reduced motion, zoomed text, screen-reader semantics, and clear plain-language failure explanations are mandatory.
+
+## Upgrade checks
+
+In the [0.4.0-alpha.1 to 0.5.0-alpha.1 upgrade](docs/INSTALLING.md), the player keeps one installation and existing game registrations. A full installer switches slots once. A failed launch should lead to a clear recovery choice.

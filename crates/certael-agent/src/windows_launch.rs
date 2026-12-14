@@ -105,10 +105,7 @@ pub fn launch(game: PathBuf, args: Vec<String>, mut state: RuntimeState) -> Resu
         )
     } == 0
     {
-        bail!(
-            "failed to apply protected-game process mitigations: {}",
-            unsafe { GetLastError() }
-        );
+        crate::hardening::tolerate_on_compatibility_layer("protected-game process mitigations")?;
     }
 
     let mut command_line = wide(windows_command_line(&game, &args));
