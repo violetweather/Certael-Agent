@@ -4,6 +4,21 @@ Certael Agent is the optional user-mode integrity companion for [Certael](https:
 
 The Agent is pre-1.0. It has no kernel driver, does not make a client trustworthy, and never authorizes gameplay state. Its evidence is advisory and must be combined with server-authoritative validation.
 
+## Agent 0.5.0-alpha.1
+
+[Agent downloads and checksums](https://github.com/violetweather/Certael-Agent/releases/tag/v0.5.0-alpha.1) ·
+[Matching Core release](https://github.com/violetweather/Certael/releases/tag/v0.5.0-alpha.1) ·
+[Release notes](CHANGELOG.md)
+
+The redesigned desktop app brings Games, Recovery and Privacy together in
+eight languages. Launch progress shows when a game is still waiting for
+server admission. Signed updates use installation-owned trust. Wine, Proton
+and Steam Deck compatibility reporting is available to game operators.
+
+Use the checksum file from this exact tag. The platform archive names stay
+the same across versions. This alpha does not include Windows Authenticode
+signing or macOS notarization.
+
 ## Upgrade to 0.5.0-alpha.1
 
 [Move Agent 0.4.0-alpha.1 directly to 0.5.0-alpha.1](docs/INSTALLING.md)
@@ -41,8 +56,7 @@ registered-file verification, and launch recovery actions are documented in
 
 ## Using the desktop Agent
 
-Open the installed launcher without arguments. Choose a section on the left,
-or at the top in a compact window. **Games** shows the games
+Open the installed launcher without arguments. The sidebar moves above the content in narrow windows. **Games** shows the games
 registered on this computer. If a game is missing, finish its publisher's
 installation and select **Refresh games**. The last reported status is a
 record of the last launch. Wait for server admission on each new launch.
