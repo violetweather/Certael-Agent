@@ -116,10 +116,10 @@ impl AgentSession {
 mod tests {
     use super::*;
     use certael_agent_protocol::{AgentRequirementModeV1, SignedAgentPolicyV1};
-    use rand_core::OsRng;
+    use getrandom::{rand_core::UnwrapErr, SysRng};
 
     fn fixture() -> (AgentSession, AgentReportChallengeV1) {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::generate(&mut UnwrapErr(SysRng));
         let policy = AgentPolicyClaimsV1 {
             protocol_version: 1,
             policy_id: "policy".into(),

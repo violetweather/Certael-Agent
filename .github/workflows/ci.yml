@@ -3,52 +3,132 @@ on:
   pull_request:
   push:
     branches: [main]
+  merge_group:
+  workflow_dispatch:
 permissions:
   contents: read
+
+# A newer push to the same pull request replaces the run in progress.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
 jobs:
-  rust:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
-    runs-on: ${{ matrix.os }}
+  format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { persist-credentials: false }
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
         with:
           toolchain: 1.97.0
-          components: rustfmt, clippy
+          components: rustfmt
       - run: cargo fmt --all -- --check
+
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { persist-credentials: false }
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
+        with:
+          toolchain: 1.97.0
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Only main writes the cache. Pull requests read it.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - name: Exercise signed Linux update and rollback with disposable fixtures
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --locked -p certael-agent
+          /usr/bin/python3 scripts/smoke-signed-update.py target/debug/certael-agent
+          bash scripts/smoke-shared-install.sh target/debug
       - name: Test vendored Wayland scanner patch
         if: runner.os == 'Linux'
         run: cargo test --manifest-path vendor/wayland-scanner-0.31.10/Cargo.toml
 
+  # The oldest compiler the workspace claims to support in Cargo.toml.
+  minimum-rust-version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { persist-credentials: false }
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
+        with: { toolchain: "1.92" }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: msrv
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo check --workspace --all-targets --locked
+
   dependency-audit:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { persist-credentials: false }
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
         with: { toolchain: 1.97.0 }
-      - run: cargo install cargo-audit --version 0.22.2 --locked
-      - run: cargo audit --deny warnings
+      - name: Cache cargo-audit
+        id: cargo-audit
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: cargo-audit-0.22.2-${{ runner.os }}-rust-1.97.0
+      - name: Install cargo-audit
+        if: steps.cargo-audit.outputs.cache-hit != 'true'
+        run: cargo install cargo-audit --version 0.22.2 --locked
+      - name: Audit dependencies and report AccessKit maintenance notices
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --no-deps --locked --format-version 1 | jq -r '.packages[] | select(.name == "certael-agent") | .version')
+          if [[ "$version" != 0.5.0-alpha.1 ]]; then
+            exec cargo audit --deny warnings
+          fi
+          # Keep the full audit visible and fail on any vulnerability before
+          # allowing only the three Linux accessibility maintenance notices.
+          cargo audit
+          echo "::warning::Agent 0.5.0-alpha.1 only: AccessKit uses zvariant (RUSTSEC-2026-0370), zbus_names (0371) and zvariant_derive (0372). Revisit with zbus 6 support."
+          cargo audit --deny warnings --ignore RUSTSEC-2026-0370 --ignore RUSTSEC-2026-0371 --ignore RUSTSEC-2026-0372
 
   sbom:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { persist-credentials: false }
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
         with: { toolchain: 1.97.0 }
-      - run: cargo install cargo-cyclonedx --version 0.5.9 --locked
+      - name: Cache cargo-cyclonedx
+        id: cargo-cyclonedx
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cargo/bin/cargo-cyclonedx
+          key: cargo-cyclonedx-0.5.9-${{ runner.os }}-rust-1.97.0
+      - name: Install cargo-cyclonedx
+        if: steps.cargo-cyclonedx.outputs.cache-hit != 'true'
+        run: cargo install cargo-cyclonedx --version 0.5.9 --locked
       - run: bash scripts/package-sbom.sh /tmp/certael-agent-sbom-ci.tar.gz
       - run: tar -tzf /tmp/certael-agent-sbom-ci.tar.gz
 
   actions-analysis:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
       security-events: write
@@ -58,3 +138,22 @@ jobs:
       - uses: github/codeql-action/init@1ad29ea4a422cce9a242a9fae469541dcd08addc
         with: { languages: actions }
       - uses: github/codeql-action/analyze@1ad29ea4a422cce9a242a9fae469541dcd08addc
+
+  # One stable check for branch protection.
+  ci:
+    if: always()
+    needs: [format, rust, minimum-rust-version, dependency-audit, sbom, actions-analysis]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for result in $RESULTS; do
+            if [[ "$result" != success && "$result" != skipped ]]; then
+              echo "::error::A required job ended with: $result"
+              exit 1
+            fi
+          done

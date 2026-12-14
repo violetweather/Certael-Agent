@@ -151,6 +151,23 @@ pub fn verify_stored(
     })
 }
 
+/// Bound retained library textures independently of the publisher's icon size.
+pub fn thumbnail(branding: &VerifiedBranding) -> Result<Vec<u8>> {
+    let bytes = read_regular(&branding.icon.path, MAX_ICON_FILE_BYTES)?;
+    if Sha256::digest(&bytes).as_slice() != branding.claims.icon_sha256 {
+        bail!("stored branding icon digest does not match");
+    }
+    let (rgba, w, h) = decode_png(&bytes, true, PngRole::Icon)?;
+    let mut out = Vec::with_capacity(96 * 96 * 4);
+    for y in 0..96 {
+        for x in 0..96 {
+            let i = (((y * h / 96) * w + x * w / 96) * 4) as usize;
+            out.extend_from_slice(&rgba[i..i + 4]);
+        }
+    }
+    Ok(out)
+}
+
 pub fn decode_icon_rgba(path: &Path) -> Result<(Vec<u8>, u32, u32)> {
     let bytes = read_regular(path, MAX_ICON_FILE_BYTES)?;
     decode_png(&bytes, true, PngRole::Icon)
@@ -286,7 +303,7 @@ mod tests {
     use super::*;
     use certael_agent_protocol::{VerificationKey, BRANDING_DOMAIN, PROTOCOL_VERSION};
     use ed25519_dalek::{Signer, SigningKey};
-    use rand_core::OsRng;
+    use getrandom::{rand_core::UnwrapErr, SysRng};
 
     fn png(width: u32, height: u32) -> Vec<u8> {
         let mut output = Vec::new();
@@ -310,7 +327,7 @@ mod tests {
         std::fs::create_dir(directory.path().join("icons")).unwrap();
         std::fs::write(directory.path().join("icons/game.png"), &icon).unwrap();
         std::fs::write(directory.path().join("icons/hero.png"), &hero).unwrap();
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::generate(&mut UnwrapErr(SysRng));
         let keys = VerificationKeyRing::new(vec![VerificationKey {
             key_id: "publisher".into(),
             key: key.verifying_key(),
@@ -352,10 +369,19 @@ mod tests {
             1_700_000_000,
         )
         .unwrap();
+        let image = VerifiedBranding {
+            claims: claims.clone(),
+            icon: VerifiedBrandingImage {
+                path: directory.path().join("icons/game.png"),
+            },
+            hero: None,
+        };
+        assert_eq!(thumbnail(&image).unwrap().len(), 96 * 96 * 4);
         assert_eq!(verify_png(&verified.icon, PngRole::Icon).unwrap(), (64, 64));
         assert!(verified.hero.is_some());
 
         std::fs::write(directory.path().join("icons/game.png"), png(32, 32)).unwrap();
+        assert!(thumbnail(&image).is_err());
         assert!(verify_install(
             &manifest,
             directory.path(),

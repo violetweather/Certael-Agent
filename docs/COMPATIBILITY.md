@@ -31,8 +31,8 @@ release with Core `v0.3.0-alpha.2` or newer so canonical initial health messages
 whose zero timestamp is omitted are decoded correctly.
 
 For a signed registered game, `launch-game` derives the HTTPS repository,
-channel, target platform, update root, and state directory from that
-registration. On `agent_update_required`, it automatically verifies and stages
+and channel from that registration. The installed Agent selects the platform,
+trust root and update state. See [shared update trust](UPDATES.md#provisioning-the-shared-agent-root). On `agent_update_required`, it automatically verifies and stages
 the matching TUF target. It never executes an unverified download and never
 overwrites the running process.
 
@@ -50,7 +50,7 @@ The Agent CLI can independently verify the Core-compatible binary manifest:
 certael-agent compatibility-check \
   --manifest compatibility.pb \
   --trust-store compatibility-trust-store.json \
-  --product agent --version 0.4.0-alpha.1 --protocol 1
+  --product agent --version 0.5.0-alpha.1 --protocol 1
 ```
 
 The compatibility key is a dedicated offline release key. A game publisher's
@@ -63,3 +63,41 @@ version, Core C ABI, action protocol, Agent protocol, and probe ABI. Earlier
 alpha Agents drop those fields during Protobuf decoding, causing canonical
 encoding verification to fail safely. Upgrade Core and Agent together,
 regenerate the protected build manifest, and start a fresh Agent session.
+
+## Steam Deck, Proton, and Wine
+
+The Windows Agent can run inside Proton or Wine (for example on Steam Deck or
+desktop Linux), and the native Linux Agent runs on SteamOS. Every integrity
+report now says where the Agent runs, as advisory observations:
+
+| Observation | Values |
+|---|---|
+| `agent.compatibility_layer` | `none`, `wine`, or `proton` |
+| `agent.compatibility_version` | Wine/Proton version string (sanitized, at most 64 characters) |
+| `agent.host_system` | Host kernel reported by Wine, for example `Linux` |
+| `agent.device_family` | `steam_deck` or `desktop` |
+| `agent.hardening` | `full`, or `degraded` when the compatibility layer could not apply a Windows process mitigation |
+
+Under Wine or Proton, Windows mitigations that the compatibility layer does not
+implement (DEP policy, strict handle checks, extension-point and image-load
+policies, and child-process mitigation attributes) are skipped instead of
+stopping the launch, and the report says `agent.hardening=degraded`. On real
+Windows, any mitigation failure still stops the Agent.
+
+These signals are environmental. Detecting Wine is easy to fake in either
+direction, so they must never decide a ban or a kick on their own. Use them in
+signed policy to:
+
+- keep Proton players in normal queues while you calibrate,
+- separate Steam Deck telemetry when you tune behavioral thresholds, and
+- explain why a report shows different loaded modules than native Windows.
+
+If your game ships a native Linux build, prefer it on Steam Deck: the native
+Linux Agent keeps full hardening and reports `agent.compatibility_layer=none`.
+
+## Direct upgrade to 0.5.0-alpha.1
+
+Move from Agent 0.4.0-alpha.1 and Core 0.4.0-alpha.4 to 0.5.0-alpha.1 together. Both use protocol
+v1. Build metadata following a plus sign does not change whether a version is
+withdrawn. Prerelease identifiers still distinguish versions. Check the
+[installation steps](INSTALLING.md) before replacing the current slot.

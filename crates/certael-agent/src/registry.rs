@@ -32,7 +32,6 @@ pub struct RegisteredGame {
     pub game: PathBuf,
     pub game_root: PathBuf,
     pub trust_store: PathBuf,
-    pub update_root: PathBuf,
     pub state_root: PathBuf,
     pub status_path: PathBuf,
     pub branding: Option<crate::branding::VerifiedBranding>,
@@ -297,7 +296,6 @@ pub fn load(registry_root: &Path, registration_id: &str) -> Result<RegisteredGam
         game,
         game_root,
         trust_store,
-        update_root,
         state_root,
         status_path: crate::status::path(registration_id)?,
         branding,
@@ -459,6 +457,36 @@ mod tests {
             game_root.join("bin/game").canonicalize().unwrap()
         );
         assert_eq!(list(&registry_root).unwrap(), vec!["sample-production"]);
+        #[cfg(unix)]
+        {
+            use certael_agent_protocol::RegisteredGameFileV1;
+            use std::os::unix::fs::PermissionsExt;
+            let mut trial = loaded;
+            let repair = game_root.join("bin/repair");
+            let body = b"#!/bin/sh\nprintf game > \"$1\"\n";
+            std::fs::write(&repair, body).unwrap();
+            std::fs::set_permissions(&repair, std::fs::Permissions::from_mode(0o700)).unwrap();
+            trial.claims.registered_files = vec![
+                RegisteredGameFileV1 {
+                    relative_path: "bin/game".into(),
+                    size: 4,
+                    sha256: Sha256::digest(b"game").to_vec(),
+                },
+                RegisteredGameFileV1 {
+                    relative_path: "bin/repair".into(),
+                    size: body.len() as u64,
+                    sha256: Sha256::digest(body).to_vec(),
+                },
+            ];
+            trial.claims.repair_executable_relative_path = "bin/repair".into();
+            trial.claims.repair_arguments = vec![trial.game.to_str().unwrap().to_owned()];
+            std::fs::write(&trial.game, b"oops").unwrap();
+            assert!(crate::check_registered(&trial, false).is_err());
+            crate::check_registered(&trial, true).unwrap();
+            assert_eq!(std::fs::read(&trial.game).unwrap(), b"game");
+            std::fs::write(&repair, b"changed").unwrap();
+            assert!(crate::check_registered(&trial, true).is_err());
+        }
         std::fs::remove_dir_all(root).unwrap();
     }
 }

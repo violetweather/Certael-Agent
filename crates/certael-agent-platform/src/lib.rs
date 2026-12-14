@@ -1,3 +1,4 @@
+pub mod content;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -746,9 +747,140 @@ fn loaded_module_basenames() -> Vec<String> {
     vec![]
 }
 
+/// Where the Agent is running, reported to the server as advisory observations.
+/// Wine and Proton are not cheating: the server's policy decides what they mean.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HostEnvironment {
+    /// "none", "wine", or "proton".
+    pub compatibility_layer: String,
+    pub compatibility_version: Option<String>,
+    /// Host kernel name reported by Wine, for example "Linux" or "Darwin".
+    pub host_system: Option<String>,
+    pub steam_deck: bool,
+}
+
+impl HostEnvironment {
+    pub fn is_compatibility_layer(&self) -> bool {
+        self.compatibility_layer != "none"
+    }
+}
+
+pub fn host_environment() -> HostEnvironment {
+    let (version, host_system) = wine_details();
+    let compatibility_layer = match version {
+        None => "none",
+        // Steam sets STEAM_COMPAT_DATA_PATH for every title it runs through Proton.
+        Some(_) if std::env::var_os("STEAM_COMPAT_DATA_PATH").is_some() => "proton",
+        Some(_) => "wine",
+    };
+    HostEnvironment {
+        compatibility_layer: compatibility_layer.to_owned(),
+        compatibility_version: version.map(|value| sanitize_observation(&value)),
+        host_system: host_system.map(|value| sanitize_observation(&value)),
+        steam_deck: steam_deck(),
+    }
+}
+
+fn sanitize_observation(value: &str) -> String {
+    value
+        .chars()
+        .take(64)
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-' | ' ') {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+fn steam_deck() -> bool {
+    // Steam sets SteamDeck=1 for games it launches on Steam Deck, including Proton titles.
+    if std::env::var("SteamDeck").is_ok_and(|value| value == "1") {
+        return true;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let read = |name: &str| {
+            std::fs::read_to_string(format!("/sys/class/dmi/id/{name}"))
+                .map(|value| value.trim().to_owned())
+                .unwrap_or_default()
+        };
+        if read("board_vendor") == "Valve"
+            && matches!(read("product_name").as_str(), "Jupiter" | "Galileo")
+        {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(target_os = "windows")]
+fn wine_details() -> (Option<String>, Option<String>) {
+    use std::ffi::{c_char, c_void, CStr};
+    unsafe extern "system" {
+        fn GetModuleHandleW(name: *const u16) -> *mut c_void;
+        fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *mut c_void;
+    }
+    type WineGetVersion = unsafe extern "C" fn() -> *const c_char;
+    type WineGetHostVersion = unsafe extern "C" fn(*mut *const c_char, *mut *const c_char);
+
+    let module_name: Vec<u16> = "ntdll.dll\0".encode_utf16().collect();
+    let module = unsafe { GetModuleHandleW(module_name.as_ptr()) };
+    if module.is_null() {
+        return (None, None);
+    }
+    // Only Wine's ntdll exports wine_get_version; Windows never does.
+    let version_symbol = unsafe { GetProcAddress(module, c"wine_get_version".as_ptr()) };
+    if version_symbol.is_null() {
+        return (None, None);
+    }
+    let get_version = unsafe { std::mem::transmute::<*mut c_void, WineGetVersion>(version_symbol) };
+    let version = unsafe {
+        let pointer = get_version();
+        (!pointer.is_null()).then(|| CStr::from_ptr(pointer).to_string_lossy().into_owned())
+    };
+    let host_symbol = unsafe { GetProcAddress(module, c"wine_get_host_version".as_ptr()) };
+    let host_system = if host_symbol.is_null() {
+        None
+    } else {
+        let get_host =
+            unsafe { std::mem::transmute::<*mut c_void, WineGetHostVersion>(host_symbol) };
+        let mut system: *const c_char = std::ptr::null();
+        let mut release: *const c_char = std::ptr::null();
+        unsafe { get_host(&mut system, &mut release) };
+        (!system.is_null()).then(|| {
+            unsafe { CStr::from_ptr(system) }
+                .to_string_lossy()
+                .into_owned()
+        })
+    };
+    (version.or_else(|| Some("unknown".to_owned())), host_system)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn wine_details() -> (Option<String>, Option<String>) {
+    (None, None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn host_environment_is_bounded_and_sanitized() {
+        let host = host_environment();
+        assert!(matches!(
+            host.compatibility_layer.as_str(),
+            "none" | "wine" | "proton"
+        ));
+        assert_eq!(
+            sanitize_observation("Proton 9.0\n<script>"),
+            "Proton 9.0__script_"
+        );
+        assert!(sanitize_observation(&"x".repeat(500)).len() <= 64);
+    }
+
     #[test]
     fn hashes_a_regular_file() {
         let snapshot =

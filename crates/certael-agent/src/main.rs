@@ -14,13 +14,14 @@ use certael_agent_updater::{
 };
 use clap::{Parser, Subcommand};
 use ed25519_dalek::SigningKey;
+use getrandom::{rand_core::UnwrapErr, SysRng};
 use prost::Message;
-use rand_core::OsRng;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 mod branding;
 mod hardening;
+mod i18n;
 mod registry;
 mod runtime;
 mod status;
@@ -108,6 +109,17 @@ enum Commands {
         #[arg(long)]
         registry_root: Option<PathBuf>,
     },
+    /// Validate an out-of-band Agent update public key before provisioning it.
+    CheckUpdatePin { path: PathBuf },
+    /// Check registered game files. Optionally run the signed repair action once and recheck.
+    CheckGame {
+        #[arg(long)]
+        registration_id: String,
+        #[arg(long)]
+        registry_root: Option<PathBuf>,
+        #[arg(long)]
+        repair: bool,
+    },
     LaunchGame {
         #[arg(long)]
         registration_id: String,
@@ -154,7 +166,7 @@ enum Commands {
         screenshot: PathBuf,
         #[arg(long, default_value_t = 1040.0)]
         width: f32,
-        #[arg(long, default_value_t = 800.0)]
+        #[arg(long, default_value_t = 690.0)]
         height: f32,
         #[arg(long, default_value_t = 1.0)]
         zoom: f32,
@@ -204,6 +216,9 @@ enum Commands {
     UpdateStatus {
         #[arg(long)]
         install_root: PathBuf,
+        /// Stop a full installation if an update is already staged.
+        #[arg(long)]
+        require_no_pending: bool,
     },
     #[command(hide = true)]
     RegisterInstalledVersion {
@@ -308,6 +323,19 @@ fn main() -> Result<()> {
                 println!("{game}");
             }
         }
+        Some(Commands::CheckUpdatePin { path }) => {
+            certael_agent_updater::read_update_pin(&path)?;
+            println!("Valid ML-DSA-65 public key format.");
+        }
+        Some(Commands::CheckGame {
+            registration_id,
+            registry_root,
+            repair,
+        }) => {
+            let root = registry_root.unwrap_or_else(registry::default_root);
+            let registered = registry::load(&root, &registration_id)?;
+            check_registered(&registered, repair)?;
+        }
         Some(Commands::LaunchGame {
             registration_id,
             registry_root,
@@ -381,7 +409,6 @@ fn main() -> Result<()> {
                 &registration_id,
             )?;
             let install_root = install_root.unwrap_or_else(default_install_root);
-            let update_state = registered.state_root.join("update");
             let target_name = format!(
                 "certael-agent/{}/{}",
                 registered.claims.update_channel,
@@ -389,14 +416,12 @@ fn main() -> Result<()> {
             );
             let runtime = tokio::runtime::Runtime::new()?;
             let installed = runtime.block_on(verify_stage_and_install_automatic(
-                &UpdateConfig {
-                    trusted_root: registered.update_root,
-                    metadata_base_url: url::Url::parse(&registered.claims.update_metadata_url)?,
-                    targets_base_url: url::Url::parse(&registered.claims.update_targets_url)?,
-                    datastore: update_state.join("metadata"),
-                    staging_directory: update_state.join("staging"),
+                &certael_agent_updater::installation_update_config(
+                    &install_root,
+                    url::Url::parse(&registered.claims.update_metadata_url)?,
+                    url::Url::parse(&registered.claims.update_targets_url)?,
                     target_name,
-                },
+                ),
                 &install_root,
                 platform_agent_name(),
                 &registered.claims.update_channel,
@@ -456,11 +481,15 @@ fn main() -> Result<()> {
                 serde_json::to_string_pretty(&recover(&install_root)?)?
             );
         }
-        Some(Commands::UpdateStatus { install_root }) => {
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&read_activation_state(&install_root)?)?
-            );
+        Some(Commands::UpdateStatus {
+            install_root,
+            require_no_pending,
+        }) => {
+            let state = read_activation_state(&install_root)?;
+            if require_no_pending && state.pending.is_some() {
+                bail!("resolve the pending update before installing another version");
+            }
+            println!("{}", serde_json::to_string_pretty(&state)?);
         }
         Some(Commands::RegisterInstalledVersion {
             install_root,
@@ -609,8 +638,7 @@ fn preview_launch_splash(args: SplashPreviewArgs) -> Result<()> {
             },
             game: executable.clone(),
             game_root,
-            trust_store: executable.clone(),
-            update_root: executable,
+            trust_store: executable,
             state_root: preview_root.clone(),
             status_path,
             branding: Some(branding::VerifiedBranding {
@@ -667,7 +695,7 @@ fn spawn_launch_splash(
     Ok(())
 }
 
-fn run_registered_repair(registered: &registry::RegisteredGame) -> Result<()> {
+fn repair_command(registered: &registry::RegisteredGame) -> Result<Command> {
     if registered.claims.repair_executable_relative_path.is_empty() {
         bail!("this game did not register a repair action");
     }
@@ -678,9 +706,15 @@ fn run_registered_repair(registered: &registry::RegisteredGame) -> Result<()> {
         registered,
         &registered.claims.repair_executable_relative_path,
     )?;
-    Command::new(repair)
+    let mut command = Command::new(repair);
+    command
         .args(&registered.claims.repair_arguments)
-        .stdin(Stdio::null())
+        .stdin(Stdio::null());
+    Ok(command)
+}
+
+fn run_registered_repair(registered: &registry::RegisteredGame) -> Result<()> {
+    repair_command(registered)?
         .spawn()
         .context("failed to start the registered game repair action")?;
     Ok(())
@@ -736,17 +770,53 @@ fn verify_registered_file(
     Ok(())
 }
 
+fn registered_inventory(registered: &registry::RegisteredGame) -> ProtectedBuildManifest {
+    ProtectedBuildManifest {
+        build_id: format!("registration:{}", registered.claims.registration_id),
+        files: registered
+            .claims
+            .registered_files
+            .iter()
+            .map(|file| ProtectedBuildFile {
+                path: file.relative_path.clone(),
+                size: file.size,
+                sha256: hex::encode(&file.sha256),
+            })
+            .collect(),
+    }
+}
+
+fn check_registered(registered: &registry::RegisteredGame, repair: bool) -> Result<()> {
+    let inventory = registered_inventory(registered);
+    if inventory.files.is_empty() {
+        bail!("this registration has no signed inventory");
+    }
+    let verify = || verify_build_manifest(&registered.game_root, &inventory);
+    let mismatches = verify()?;
+    if !mismatches.is_empty() {
+        if !repair {
+            bail!("{} registered files require repair", mismatches.len());
+        }
+        if mismatches
+            .iter()
+            .any(|m| matches!(m.reason, "UNSAFE_TYPE" | "PATH_ESCAPE"))
+        {
+            bail!("manual repair required for this installation");
+        }
+        if !repair_command(registered)?.status()?.success() || !verify()?.is_empty() {
+            bail!("repair did not restore the registered inventory");
+        }
+    }
+    println!("Verified {} registered files.", inventory.files.len());
+    Ok(())
+}
+
 fn launch_registered(
     registered: registry::RegisteredGame,
     args: Vec<String>,
     launch_attempt_id: String,
 ) -> Result<()> {
-    let update_state = registered
-        .status_path
-        .parent()
-        .context("registered game has no user update-state directory")?
-        .join("updates")
-        .join(&registered.claims.registration_id);
+    let manifest = registered_inventory(&registered);
     let binding = runtime::RegistrationBinding {
         registration_id: registered.claims.registration_id.clone(),
         tenant_id: registered.claims.tenant_id,
@@ -763,19 +833,6 @@ fn launch_registered(
     runtime::publish_binding(&binding, "loading_signed_registration", None);
     runtime::publish_binding(&binding, "hashing_registered_game_files", None);
     if !registered.claims.registered_files.is_empty() {
-        let manifest = ProtectedBuildManifest {
-            build_id: format!("registration:{}", registered.claims.registration_id),
-            files: registered
-                .claims
-                .registered_files
-                .iter()
-                .map(|file| ProtectedBuildFile {
-                    path: file.relative_path.clone(),
-                    size: file.size,
-                    sha256: hex::encode(&file.sha256),
-                })
-                .collect(),
-        };
         let mismatches = match verify_build_manifest(&registered.game_root, &manifest) {
             Ok(value) => value,
             Err(error) => {
@@ -800,10 +857,8 @@ fn launch_registered(
             .context("registered game executable could not be hashed")?;
     }
     let update = runtime::AutomaticUpdateBinding {
-        trusted_root: registered.update_root,
         metadata_url: registered.claims.update_metadata_url.clone(),
         targets_url: registered.claims.update_targets_url.clone(),
-        state_root: update_state,
         install_root: default_install_root(),
         channel: registered.claims.update_channel.clone(),
         platform: target_platform().to_owned(),
@@ -868,7 +923,7 @@ fn launch_with_root(
     automatic_update: Option<runtime::AutomaticUpdateBinding>,
 ) -> Result<()> {
     let snapshot = inspect_executable(&game)?;
-    let key = SigningKey::generate(&mut OsRng);
+    let key = SigningKey::generate(&mut UnwrapErr(SysRng));
     let hello = AgentHelloV1 {
         protocol_version: PROTOCOL_VERSION,
         agent_version: env!("CARGO_PKG_VERSION").into(),

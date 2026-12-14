@@ -2,6 +2,46 @@
 
 All notable changes to Certael Agent are documented here.
 
+## [Unreleased]
+
+## [0.5.0-alpha.1] - 2026-12-14
+
+- Updated the signature, TLS, JSON and desktop dependencies. Linux screen-reader support still depends on the standalone zvariant, zbus_names and zvariant_derive packages. CI reports these three maintenance notices for this alpha and rejects all other warnings.
+
+- Rebuilt the Agent with a light workspace, sidebar navigation and local illustrations. The launch window pairs the game cover with a vertical checklist. Narrow windows keep game identity and recovery controls above the history.
+
+- Updated the native Games, Recovery and Privacy views across all eight languages. The library shows verified game names and icons when available. Recovery shows installed versions and asks before rollback.
+- Added keyboard focus outlines, larger buttons and a compact launch layout that prioritizes recovery actions at high zoom.
+
+- Fixed ordinary player launches on shared installations and version reporting after rollback. The full installer now stops if a staged update is pending.
+
+- Added separate 0.4 upgrade and fresh-install instructions, expected slot states and verified rollback commands.
+
+- Added [client integrity](docs/CLIENT-INTEGRITY.md) with paced inventory checks, Linux fs-verity observations and explicit verified repair.
+- Added hybrid grant verification, installation-wide optional ML-DSA update pins and optional native publisher checks on Windows and macOS.
+
+Upgrade Agent 0.4.0-alpha.1 directly to 0.5.0-alpha.1 alongside Core 0.5.0-alpha.1.
+See the [upgrade procedure](docs/INSTALLING.md#upgrade-from-04).
+The workspace and installer defaults use a new immutable version slot.
+Compatibility decisions apply withdrawals across SemVer build labels.
+A Linux fixture exercises signed TUF downloads, activation and rollback.
+
+### Security
+
+- Registered and automatic updates require an [installation-owned public TUF root](docs/UPDATES.md#provisioning-the-shared-agent-root). Existing installations need this root before the next registered update. Game registration keys cannot authorize shared binary replacements.
+- Both installation paths compare copied bytes to the SHA-256 from signed TUF metadata. The manual version must match the signed version.
+
+### Added
+
+- Integrity reports include `agent.compatibility_layer`, `agent.compatibility_version`, `agent.host_system`, `agent.device_family`, and `agent.hardening`, so servers can recognize Wine, Proton, and Steam Deck.
+- The Agent UI is available in Spanish, French, German, Brazilian Portuguese, Italian, Polish, and Russian. It follows `CERTAEL_AGENT_LANGUAGE`, then the OS locale.
+
+### Changed
+
+- Under Wine or Proton, Windows process mitigations that the compatibility layer does not implement are skipped and reported as `agent.hardening=degraded` instead of stopping the launch. On Windows, any mitigation failure still stops the Agent.
+- Release builds use thin link-time optimization, one codegen unit, and stripped debug information. On Windows x86_64 the Agent is 14.9 MB instead of 16.1 MB and the launcher is 0.39 MB instead of 1.61 MB. A release build takes about 14% longer.
+- CI caches Rust builds and the audit and SBOM tools, cancels a superseded run on the same pull request, gives every job a time limit, and checks that the workspace compiles with Rust 1.92, the minimum version in `Cargo.toml`. The `ci` job reports one result for branch protection.
+
 ## [0.4.0-alpha.1] - 2026-07-18
 
 ### Added

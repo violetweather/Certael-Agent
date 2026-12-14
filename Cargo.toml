@@ -4,7 +4,7 @@ members = ["crates/certael-agent-protocol", "crates/certael-agent-platform", "cr
 exclude = ["vendor/wayland-scanner-0.31.10"]
 
 [workspace.package]
-version = "0.4.0-alpha.1"
+version = "0.5.0-alpha.1"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/violetweather/Certael-Agent"
@@ -13,11 +13,11 @@ rust-version = "1.92"
 [workspace.dependencies]
 anyhow = "1"
 base64 = "0.22"
-ed25519-dalek = { version = "2.1", features = ["rand_core", "zeroize"] }
+ed25519-dalek = { version = "3", features = ["rand_core", "zeroize"] }
 hex = "0.4"
 prost = "0.13"
 png = "0.18"
-rand_core = { version = "0.6", features = ["getrandom"] }
+getrandom = { version = "0.4", features = ["sys_rng"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
@@ -29,3 +29,11 @@ zeroize = "1"
 # Keep the released scanner code and patch only that dependency constraint.
 [patch.crates-io]
 wayland-scanner = { path = "vendor/wayland-scanner-0.31.10" }
+
+# Shipped binaries favor small downloads. Measured on Windows x86_64 against the
+# default release profile: certael-agent is 7.5% smaller and the launcher 75%
+# smaller, for about 14% more release build time.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"

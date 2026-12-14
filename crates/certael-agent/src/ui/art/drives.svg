@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="260" height="160">
+<defs>
+<g id="drive">
+<path d="M54 53V29L188 26V52Q188 58 182 61L113 90Q107 93 101 90L59 69Q54 67 54 53Z" fill="#34c298"/>
+<path d="M54 33Q53 26 61 24L127 2Q134-1 140 2L182 19Q197 26 178 33L115 58Q107 61 99 58Z" fill="#fffef5"/>
+<path d="M107 60V89M71 53L91 62" stroke-width="5"/>
+<circle cx="166" cy="50" r="4" fill="#ffe354"/>
+</g></defs>
+<circle cx="123" cy="80" r="77" fill="#f3fff7"/>
+<g stroke="#1b1b38" stroke-linecap="round" stroke-linejoin="round" stroke-width="4">
+<path d="M40 113l88-31 78 23-93 44q-8 3-13 0Z" fill="#1b1b38"/>
+<use xlink:href="#drive" y="49"/><use xlink:href="#drive" y="11"/>
+<path d="M203 46q3 19 16 21-13 2-16 21-2-19-16-21 14-2 16-21Z" fill="#ffcf52" stroke-width="3"/>
+<path d="M34 34l-11-9m16-3-4-14m-4 40-15-2M198 91l16 9m-20 5 6 13"/>
+<path d="M97 35q-9-14 25-15 35 2 22 15-6 7-23 7m-18-15-6 10-16-4" stroke="#3334b5" fill="none"/>
+</g></svg>

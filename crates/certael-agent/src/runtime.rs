@@ -9,7 +9,7 @@ use certael_agent_protocol::{
     AgentHealthV1, AgentHelloV1, AgentIntegrityReportV1, IntegrityObservationV1, ProtocolError,
     SignedAgentRevocationV1, VerificationKeyRing, PROTOCOL_VERSION,
 };
-use certael_agent_updater::{verify_stage_and_install_automatic, UpdateConfig};
+use certael_agent_updater::{installation_update_config, verify_stage_and_install_automatic};
 use ed25519_dalek::SigningKey;
 use prost::Message;
 use std::{
@@ -44,10 +44,8 @@ pub struct RegistrationBinding {
 }
 
 pub struct AutomaticUpdateBinding {
-    pub trusted_root: PathBuf,
     pub metadata_url: String,
     pub targets_url: String,
-    pub state_root: PathBuf,
     pub install_root: PathBuf,
     pub channel: String,
     pub platform: String,
@@ -171,16 +169,14 @@ pub fn serve(
                 let runtime = tokio::runtime::Runtime::new()
                     .context("cannot start automatic Agent updater")?;
                 match runtime.block_on(verify_stage_and_install_automatic(
-                    &UpdateConfig {
-                        trusted_root: update.trusted_root.clone(),
-                        metadata_base_url: url::Url::parse(&update.metadata_url)
+                    &installation_update_config(
+                        &update.install_root,
+                        url::Url::parse(&update.metadata_url)
                             .context("registered update metadata URL is invalid")?,
-                        targets_base_url: url::Url::parse(&update.targets_url)
+                        url::Url::parse(&update.targets_url)
                             .context("registered update target URL is invalid")?,
-                        datastore: update.state_root.join("metadata"),
-                        staging_directory: update.state_root.join("staging"),
-                        target_name: update.target_name.clone(),
-                    },
+                        update.target_name.clone(),
+                    ),
                     &update.install_root,
                     &update.installed_name,
                     &update.channel,
@@ -269,6 +265,8 @@ pub fn serve(
         state.game_process_id,
         launch.session_id
     );
+    let content =
+        certael_agent_platform::content::Monitor::start(state.game_root.clone(), manifest);
     write_health(&mut writer, &launch.session_id, "ready", 0, &[])?;
     publish_runtime(state, "protected", None);
     let mut sequence = 1_u64;
@@ -350,7 +348,10 @@ pub fn serve(
                     &state.game,
                     state.game_process_identity,
                 );
+                let inventory = content.state();
                 let mut observations = vec![
+                    observation("game.content", inventory.result),
+                    observation("game.fsverity", inventory.verity),
                     observation("agent.platform", &snapshot.platform),
                     observation("agent.process_id", &std::process::id().to_string()),
                     observation("game.process_id", &state.game_process_id.to_string()),
@@ -375,7 +376,42 @@ pub fn serve(
                         },
                     ),
                     observation("agent.probe_health", "connected"),
+                    observation(
+                        "agent.hardening",
+                        if crate::hardening::degraded() {
+                            "degraded"
+                        } else {
+                            "full"
+                        },
+                    ),
                 ];
+                let host = certael_agent_platform::host_environment();
+                observations.push(observation(
+                    "agent.compatibility_layer",
+                    &host.compatibility_layer,
+                ));
+                if let Some(version) = host
+                    .compatibility_version
+                    .as_deref()
+                    .filter(|value| safe_value(value))
+                {
+                    observations.push(observation("agent.compatibility_version", version));
+                }
+                if let Some(system) = host
+                    .host_system
+                    .as_deref()
+                    .filter(|value| safe_value(value))
+                {
+                    observations.push(observation("agent.host_system", system));
+                }
+                observations.push(observation(
+                    "agent.device_family",
+                    if host.steam_deck {
+                        "steam_deck"
+                    } else {
+                        "desktop"
+                    },
+                ));
                 if let Some(build_id) = snapshot
                     .executable_build_id
                     .as_deref()
@@ -584,7 +620,7 @@ mod tests {
         VerificationKey, BUILD_MANIFEST_DOMAIN, LAUNCH_DOMAIN, POLICY_DOMAIN,
     };
     use ed25519_dalek::{Signer, SigningKey};
-    use rand_core::OsRng;
+    use getrandom::{rand_core::UnwrapErr, SysRng};
     use sha2::{Digest, Sha256};
     use std::io::Cursor;
 
@@ -613,8 +649,8 @@ mod tests {
     #[test]
     fn serves_verified_bundle_and_returns_chained_signed_report() {
         let now = now_unix().unwrap();
-        let root = SigningKey::generate(&mut OsRng);
-        let agent = SigningKey::generate(&mut OsRng);
+        let root = SigningKey::generate(&mut UnwrapErr(SysRng));
+        let agent = SigningKey::generate(&mut UnwrapErr(SysRng));
         let game = std::env::current_exe().unwrap();
         let snapshot = inspect_executable(&game).unwrap();
         let policy_claims = AgentPolicyClaimsV1 {
@@ -775,5 +811,6 @@ mod tests {
         assert_eq!(report.agent_session_id, "session");
         assert_eq!(report.previous_report_digest, vec![0; 32]);
         verify_report(&report, &state.key.verifying_key()).unwrap();
+        assert!(report.observations.iter().any(|o| o.code == "game.content"));
     }
 }

@@ -1,9 +1,25 @@
 # Publisher launch splash
 
-Certael Agent `v0.4.0-alpha.1` can present a signed, game-branded launcher while
+After [upgrading to 0.5.0-alpha.1](INSTALLING.md#upgrade-from-04), check the active slot and relaunch one registered test game. Keep its signed branding and registration intact during rollback.
+
+Certael Agent can present a signed, game-branded launcher while
 protected play is being established. The window is intentionally a launch
 surface—not a security dashboard—and reports only milestones the Agent has
 actually completed.
+
+## What players see
+
+At the default 1040 × 690 window size, the game cover is on the left.
+The right pane shows the current explanation above a vertical checklist.
+If launch fails, available recovery actions appear before that list.
+At widths below 760 or heights below 480 logical pixels, the cover gives
+way to a compact title and icon. Enlarge the window or scroll to read
+the complete history.
+
+The cover can be cropped heavily toward the right. Keep essential text
+out of the image. The game name, publisher and icon have a separate area.
+Test the signed artwork in the launch window before distributing a game.
+The change to the layout requires no changes to the branding manifest.
 
 ## Publisher inputs
 

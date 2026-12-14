@@ -2,7 +2,16 @@
 
 Audit target: `crates/certael-agent/src/ui.rs`, signed branding transport, and the real debug render path.
 
-## Audit health score
+## 0.5.0-alpha.1 layout update
+
+The new native launcher uses a light workspace and a vertical checklist.
+The signed cover occupies a separate left column above the game identity.
+Below 760 × 480 logical pixels, either short dimension selects a compact
+layout. An error uses a cross and a text explanation. Recovery actions
+precede the checklist. Long messages may require vertical scrolling.
+The previous score below applies only to the earlier design.
+
+## Historical audit of the dark launch window
 
 | Dimension | Score | Key finding |
 | --- | ---: | --- |
@@ -42,3 +51,7 @@ Pass. The splash reads as a focused native game-launch checkpoint, not a website
 - Minimum-window, default, 150%, and 200% renders show no horizontal overflow or clipped player-facing copy.
 
 There are no unresolved P0 or P1 findings.
+
+## Upgrade checks
+
+For [0.4.0-alpha.1 to 0.5.0-alpha.1](INSTALLING.md#upgrade-from-04), repeat the registered launch and rollback with the existing signed game branding. The earlier audit does not certify a new package.

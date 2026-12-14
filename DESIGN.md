@@ -1,164 +1,108 @@
 ---
 name: Certael Agent
-description: A calm, truthful checkpoint for protected game launch.
+description: An illustrated desktop game library and a game-branded launch window.
 colors:
-  canvas: "#0B121B"
-  surface: "#111C28"
-  raised: "#182534"
-  border: "#2A3A4C"
-  primary-ink: "#F4F7FA"
-  secondary-ink: "#A8B5C4"
-  muted-ink: "#7D8C9E"
-  assurance: "#58C7D4"
-  focus: "#78DCE6"
-  recovery: "#FFB4A9"
-  action: "#286873"
+  canvas: "#F9F9FC"
+  surface: "#FFFFFF"
+  rail: "#18182E"
+  raised: "#E2E4FF"
+  border: "#D4D5E2"
+  primary-ink: "#18182E"
+  secondary-ink: "#3E4058"
+  muted-ink: "#62647C"
+  assurance: "#127056"
+  focus: "#5142CD"
+  recovery: "#B03036"
+  action: "#4B43CB"
+  selection: "#B1B2FF"
+  installation: "#C9F5E6"
+  privacy: "#FFE9A9"
 typography:
   headline:
-    fontFamily: "egui Proportional, sans-serif"
-    fontSize: "27px"
-    fontWeight: 600
-  title:
-    fontFamily: "egui Proportional, sans-serif"
-    fontSize: "23px"
-    fontWeight: 600
+    fontFamily: "Manrope"
+    fontSize: "34px"
+    fontWeight: 800
   body:
-    fontFamily: "egui Proportional, sans-serif"
-    fontSize: "15px"
-    fontWeight: 400
+    fontFamily: "Manrope"
+    fontSize: "16px"
+    fontWeight: 500
   label:
-    fontFamily: "egui Proportional, sans-serif"
-    fontSize: "13px"
-    fontWeight: 400
+    fontFamily: "Manrope"
+    fontSize: "15px"
+    fontWeight: 800
 rounded:
-  control: "3px"
-  artwork: "6px"
-  identity: "8px"
+  control: "11px"
+  artwork: "20px"
+  identity: "12px"
 spacing:
-  compact: "10px"
-  standard: "12px"
-  section: "20px"
-  frame: "28px"
-components:
-  button-primary:
-    backgroundColor: "{colors.action}"
-    textColor: "{colors.primary-ink}"
-    rounded: "{rounded.control}"
-    padding: "11px 18px"
-    height: "46px"
-  button-secondary:
-    backgroundColor: "{colors.raised}"
-    textColor: "{colors.primary-ink}"
-    rounded: "{rounded.control}"
-    padding: "11px 18px"
-    height: "46px"
+  compact: "14px"
+  standard: "20px"
+  section: "36px"
 ---
 
-# Design System: Certael Agent
+# Certael Agent
 
-## 1. Overview
+Players use this native desktop app to launch registered games, check the
+installation and understand what the Agent can report. A separate window
+shows the game and the actual launch state.
 
-**Creative North Star: "The Quiet Checkpoint"**
+## Library
 
-Certael Agent is a wide native launch window that lets verified game identity and signed publisher artwork carry the opening moment. Beneath that artwork, a three-stage rail tells the truth about checks, launch, and authoritative server admission. The surface is cinematic without behaving like marketing: it exists to explain a security boundary during a short wait.
+At 760 × 420 logical pixels and above, an ink sidebar holds
+the seal, Games, Recovery, Privacy, Exit and the installed program version.
+It starts at 228 px and widens for translated labels. The active destination has a lilac background. The workspace scrolls
+independently. Below that size the navigation wraps above the content.
 
-The layout is calm, flat, and direct. At large text scales the decorative hero yields to the launch explanation; on failure it disappears entirely so recovery becomes the only task. It rejects neon security theater, alarm-heavy red dashboards, fake progress, premature “Protected” claims, glassmorphism, generic card grids, marketing-page composition, and unexplained risk graphics.
+- **Games** uses a lavender illustration of a controller. Show a short
+  installation hint when the library is empty. Keep a failed lookup distinct
+  from an empty result. For each game keep the registration ID visible
+  alongside any verified icon and name. Label historical status explicitly.
+  Refresh must never launch a game.
+- **Recovery** uses mint and the drive illustration to identify the active
+  version. Show the previous and pending slots separately. Confirm the
+  exact previous version before rollback. A pending update blocks rollback.
+- **Privacy** puts permitted reports and exclusions side by side on wide
+  displays. Stack them when space is limited. Describe who decides gameplay
+  and what happens offline separately.
 
-**Key Characteristics:**
+## Launch
 
-- Full-width, publisher-signed game artwork at normal desktop scales
-- One horizontal, semantically ordered progress rail
-- Dark-only restrained palette with a rare cyan assurance signal
-- Plain-language active and failure states driven by real runtime milestones
-- Native controls, AccessKit semantics, and 200% text reflow
+At 760 × 480 logical pixels and above, give the game its own left column.
+Keep the signed icon and game name legible on an opaque strip, separate
+from the decorative crop. Use the bundled controller if artwork is absent.
+On smaller displays, omit the cover and put the identity above the status.
+Never fetch remote branding or present unsigned publisher assets.
 
-## 2. Colors
+The right column leads with the current milestone or recovery instructions.
+Only offer repair and offline play when permitted by the signed registration.
+Leave the window size alone when a launch fails. Keep actions above the
+history and support scrolling at high zoom.
 
-Deep blue-black surfaces frame game artwork without competing with it. Cyan is a functional assurance signal, not decoration; soft coral marks recovery without turning the window into an alarm.
+The vertical checklist always reads Checks, Launching protected mode,
+Protected session. Use a green check for completed steps, an indigo dot
+inside a ring for the current step, an open circle for pending steps and
+a red cross with plain-language guidance for failure. Never simulate
+progress. Only complete Protected session after server admission, verification
+of the signed launch bundle and build, and ready health.
 
-### Primary
+## Interaction and assets
 
-- **Calm Assurance:** Marks completed checks, the active milestone, and keyboard focus.
-- **Bounded Action:** Fills the primary recovery control.
+Keep controls native and focusable, with a minimum 48 px height and a
+visible 2 px focus outline. Use 120 ms hover feedback and no looping motion.
+Keep text contrast at least 4.5 to 1. Check keyboard input, long names,
+all eight languages and 200% text scale. Avoid progress percentages, risk
+scores and flashing alerts.
 
-### Secondary
+The source illustrations live in `crates/certael-agent/src/ui/art`.
+Render with `rsvg-convert -w 1800 gamepad.svg -o gamepad.png` and
+`rsvg-convert -w 780 NAME.svg -o NAME.png` for drives and privacy.
+Ship the PNGs and both Manrope weights inside the executable. The static
+fonts come from [Manrope](https://github.com/google/fonts/tree/main/ofl/manrope)
+at weights 500 and 800. Keep `ui/fonts/OFL.txt` in release packages.
+The system uses egui fallback fonts for missing glyphs.
 
-- **Recovery Coral:** Identifies the failed milestone using both color and an exclamation mark.
+## Upgrade checks
 
-### Neutral
-
-- **Checkpoint Canvas:** Owns the full window background.
-- **Verification Surface and Raised Control:** Separate native controls through tone rather than shadow.
-- **Primary, Secondary, and Muted Ink:** Establish the state, explanation, and supporting-copy hierarchy. Every text token passes 4.5:1 contrast on the canvas.
-- **Structural Border:** Draws pending rail segments and quiet separators.
-
-**The One Signal Rule.** Assurance cyan appears only on active, completed, focused, or successful elements.
-
-**The Meaning Beyond Color Rule.** Every state also has position, text, and a distinct check, dot, ring, or exclamation mark.
-
-## 3. Typography
-
-**Display Font:** egui Proportional with the bundled native-safe sans fallback
-
-**Body Font:** egui Proportional with the bundled native-safe sans fallback
-
-**Character:** One clear humanist-leaning sans keeps security explanations familiar and avoids font-loading or platform-substitution surprises.
-
-### Hierarchy
-
-- **Headline** (semibold, 27px): Failure outcome only.
-- **Title** (semibold, 23–25px): Verified game identity and active launch state.
-- **Body** (regular, 15–18px): Explanations and actionable failure copy.
-- **Label** (regular/semibold, 13–14px): Milestones, publisher identity, footer, and controls.
-
-**The Plain Language Rule.** Player-facing copy states what is happening and who confirms it. Internal reason codes are mapped to explanations and never shown as the primary message.
-
-## 4. Elevation
-
-The content is flat. Tonal layers and thin separators establish structure; the operating system may draw the only window shadow. Artwork, rail, and explanation remain one surface rather than a stack of cards.
-
-**The Single Window Rule.** Never place cards, glass panels, or modal surfaces inside the launch splash.
-
-## 5. Components
-
-### Buttons
-
-- **Shape:** Restrained native corners (3px) and a minimum 46px height.
-- **Primary:** Bounded-action teal with high-contrast primary ink and a 2px focus-colored boundary.
-- **Hover / Focus:** The same assurance family strengthens the boundary; keyboard operation uses native egui focus and AccessKit actions.
-- **Secondary:** Raised neutral fill for offline play and close.
-
-### Cards / Containers
-
-- **Corner Style:** Artwork uses a restrained 6px crop; the verified icon uses 8px.
-- **Background:** No content cards. The entire splash stays on the checkpoint canvas.
-- **Shadow Strategy:** None inside the window.
-- **Border:** One-pixel structural separators only.
-- **Internal Padding:** A 28px outer frame, 20px section rhythm, and 10–12px compact gaps.
-
-### Launch Progress Rail
-
-The rail has exactly three stages: Checks, Launching protected mode, and Protected session. Completed stages use a check, the active stage uses a dot and heavier ring, pending stages use a quiet ring, and failures use an exclamation mark. “Protected session” is complete only after authoritative admission and signed-bundle/build verification.
-
-### Signed Game Hero
-
-The hero is a locally verified PNG whose path and digest are bound into signed publisher claims. It is center-cropped to the approved wide composition. It is decorative and disappears on failures or when 200% scaling leaves insufficient space.
-
-## 6. Do's and Don'ts
-
-### Do:
-
-- **Do** keep game identity, current milestone, and authority boundary visible in one scan.
-- **Do** use only signed, digest-verified local PNG assets for publisher branding.
-- **Do** preserve the full cinematic hero at normal desktop and minimum-window layouts.
-- **Do** remove decorative artwork before allowing text to clip at large OS text scales.
-- **Do** require a signed registration before showing repair or offline-play recovery actions.
-
-### Don't:
-
-- **Don't** use neon security theater, alarm-heavy red dashboards, or unexplained risk graphics.
-- **Don't** show fake percentages, simulated progress, or a premature “Protected” claim.
-- **Don't** use glassmorphism, generic card grids, or marketing-page composition.
-- **Don't** let remote URLs, unsigned assets, animation, or tracking content enter publisher branding.
-- **Don't** communicate success, failure, or progress by color alone.
-- **Don't** keep the hero visible when it competes with recovery or 200% text reflow.
+For 0.5.0-alpha.1 distinguish an update waiting for relaunch from an active
+installation. Check the active slot before and after a rollback. Verify
+recovery with and without a previous version and without a resolved install.

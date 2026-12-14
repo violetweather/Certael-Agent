@@ -1,5 +1,5 @@
 use anyhow::{bail, Context, Result};
-use certael_agent_updater::active_target;
+use certael_agent_updater::active_selection;
 use std::process::Command;
 
 fn main() -> Result<()> {
@@ -10,7 +10,7 @@ fn main() -> Result<()> {
     let install_root = launcher
         .parent()
         .context("Certael Agent launcher has no installation root")?;
-    let target = active_target(install_root)
+    let (target, version) = active_selection(install_root)
         .context("the active Certael Agent installation is invalid; run recovery or reinstall")?;
     if target == launcher {
         bail!("Certael Agent launcher activation loop detected");
@@ -22,7 +22,7 @@ fn main() -> Result<()> {
         let error = Command::new(&target)
             .args(std::env::args_os().skip(1))
             .env("CERTAEL_AGENT_LAUNCHER_VERIFIED", "1")
-            .env("CERTAEL_AGENT_SELECTED_VERSION", env!("CARGO_PKG_VERSION"))
+            .env("CERTAEL_AGENT_SELECTED_VERSION", &version)
             .env("CERTAEL_AGENT_SELECTED_TARGET", &target)
             .exec();
         Err(error).context("failed to execute the active Certael Agent")
@@ -32,7 +32,7 @@ fn main() -> Result<()> {
         let status = Command::new(&target)
             .args(std::env::args_os().skip(1))
             .env("CERTAEL_AGENT_LAUNCHER_VERIFIED", "1")
-            .env("CERTAEL_AGENT_SELECTED_VERSION", env!("CARGO_PKG_VERSION"))
+            .env("CERTAEL_AGENT_SELECTED_VERSION", &version)
             .env("CERTAEL_AGENT_SELECTED_TARGET", &target)
             .status()
             .context("failed to execute the active Certael Agent")?;

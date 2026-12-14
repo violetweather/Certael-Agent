@@ -4,7 +4,35 @@ Certael Agent is the optional user-mode integrity companion for [Certael](https:
 
 The Agent is pre-1.0. It has no kernel driver, does not make a client trustworthy, and never authorizes gameplay state. Its evidence is advisory and must be combined with server-authoritative validation.
 
+## Agent 0.5.0-alpha.1
+
+[Agent downloads and checksums](https://github.com/violetweather/Certael-Agent/releases/tag/v0.5.0-alpha.1) ·
+[Matching Core release](https://github.com/violetweather/Certael/releases/tag/v0.5.0-alpha.1) ·
+[Release notes](CHANGELOG.md)
+
+The redesigned desktop app brings Games, Recovery and Privacy together in
+eight languages. Launch progress shows when a game is still waiting for
+server admission. Signed updates use installation-owned trust. Wine, Proton
+and Steam Deck compatibility reporting is available to game operators.
+
+Use the checksum file from this exact tag. The platform archive names stay
+the same across versions. This alpha does not include Windows Authenticode
+signing or macOS notarization.
+
+## Upgrade to 0.5.0-alpha.1
+
+[Move Agent 0.4.0-alpha.1 directly to 0.5.0-alpha.1](docs/INSTALLING.md)
+at the original install location. Use the target [Agent archive](docs/INSTALLING.md#get-the-050-alpha1-package)
+for your platform. Keep the previous slot, update metadata, trust files and
+registrations. [Verify the active version](docs/INSTALLING.md#verify-the-upgrade)
+and test the game with Core 0.5.0-alpha.1. If needed, [roll back](docs/UPDATES.md#roll-back-a-failed-upgrade).
+
+See [AGENTS.md](AGENTS.md) for automation and [client integrity](docs/CLIENT-INTEGRITY.md)
+for optional features after the upgrade.
+
 ## Install a prebuilt release
+
+Use the commands below only for a fresh installation from a verified platform release.
 
 Normal players and game developers do not need Rust or a native compiler.
 Extract the archive and run the included installer as an administrator. The
@@ -19,12 +47,27 @@ sudo ./install/install.sh
 ```
 
 See [the complete installation guide](docs/INSTALLING.md), including installed
-paths, launch commands, upgrades, and uninstall behavior. Verified staged
+paths, launch commands, upgrades, and status checks. Verified staged
 updates and rollback are documented in [the secure update guide](docs/UPDATES.md).
 Required-update states and cross-product support decisions are documented in
 [the compatibility guide](docs/COMPATIBILITY.md). Publisher branding,
 registered-file verification, and launch recovery actions are documented in
 [the launch splash guide](docs/LAUNCH-SPLASH.md).
+
+## Using the desktop Agent
+
+Open the installed launcher without arguments. The sidebar moves above the content in narrow windows. **Games** shows the games
+registered on this computer. If a game is missing, finish its publisher's
+installation and select **Refresh games**. The last reported status is a
+record of the last launch. Wait for server admission on each new launch.
+
+**Recovery** shows the active, previous and pending versions. Close games
+before repair or rollback. Check the proposed version before confirming a
+rollback. A pending update must be resolved first. See [update recovery](docs/UPDATES.md#check-activation-and-rollback).
+
+**Privacy** explains the data the Agent can report, the data it leaves
+private and the game server's role. Tab moves between controls. Enter or
+Space activates the focused button.
 
 ## Build from source
 

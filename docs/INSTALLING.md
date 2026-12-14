@@ -1,9 +1,176 @@
-# Install a prebuilt Certael Agent release
+# Install or upgrade Certael Agent
 
+<a id="platform-preview"></a>
+
+## Get the 0.5.0-alpha.1 package
+
+Upgrade **Agent 0.4.0-alpha.1 directly to 0.5.0-alpha.1**. Coordinate
+with the game operator upgrading Core from 0.4.0-alpha.4 to 0.5.0-alpha.1.
+Only desktop modes configured for the Agent need this step.
+
+| Starting point | Next step |
+|---|---|
+| 0.4.0-alpha.1 installed | [Upgrade at the same prefix](#upgrade-from-04). |
+| No Agent installed | [Install on your OS](#installation-layout) or [try an empty Linux prefix](#fresh-linux-trial). |
+| 0.5.0-alpha.1 active | [Verify the game](#verify-the-upgrade). Skip installation. |
+
+Select **v0.5.0-alpha.1** on [Agent Releases](https://github.com/violetweather/Certael-Agent/releases).
+The archive names are the same across versions. Keep each tag in its own
+folder. Use the Agent checksum file and signature materials from that tag.
+If the matching package is missing or verification fails, stay on 0.4.0-alpha.1.
+
+| Platform | Archive |
+|---|---|
+| Windows x64 | `certael-agent-windows-x86_64.zip` |
+| Linux x64 | `certael-agent-linux-x86_64.tar.gz` |
+| macOS Apple silicon | `certael-agent-macos-arm64.tar.gz` |
+| macOS Intel | `certael-agent-macos-x86_64.tar.gz` |
+
+Verify the selected filename, SHA-256 and provenance before extraction.
+On Windows compare the result of `Get-FileHash` with the exact entry.
+On macOS use `shasum -a 256`. On Linux run the following from the folder
+containing the target archive and verified `checksums-sha256.txt`. Require
+an OK result for that filename. Stop on any failure.
+
+```bash
+archive=certael-agent-linux-x86_64.tar.gz
+grep -F "  $archive" checksums-sha256.txt | sha256sum --check
+```
+
+Extract into an empty folder. The Linux examples use the same Bash shell.
+
+```bash
+package="$(mktemp -d)"
+tar -xzf "$archive" -C "$package"
+```
+
+<a id="upgrading-alpha1"></a>
+
+## Upgrade from 0.4
+
+Close the game and Agent. Preserve the old version folder, stable launcher,
+activation record, game registrations, trust files and update metadata.
+Keep an approved backup. The installer automatically activates its new slot.
+
+### Linux upgrade
+
+Set `prefix` to the directory containing the existing `bin` and `lib` folders.
+For the default system install use `prefix=/usr/local`. Use a terminal with
+permission to manage that installation. For a user-owned trial keep your
+existing prefix and run as its owner.
+
+```bash
+base="${prefix:?Set prefix to the existing installation}/lib/certael-agent"
+launcher="$prefix/bin/certael-agent"
+"$launcher" update-status --install-root "$base"
+```
+
+Confirm `active.version` is `0.4.0-alpha.1` and `pending` is empty.
+If a pending slot exists, reconcile it through [the update guide](UPDATES.md#check-activation-and-rollback)
+before continuing. If the 0.5.0-alpha.1 directory already exists, inspect
+its activation state. After a rollback follow [the return procedure](UPDATES.md#return-to-05-after-a-rollback).
+Do not delete it, change the version flag or reinstall
+over it. Otherwise run the following from the same shell.
+
+```bash
+"$package/install/install.sh" --prefix "$prefix"
+"$launcher" update-status --install-root "$base"
+```
+
+Repeat the status command as a regular player after a system-wide installation.
+Use the same absolute prefix in both shells. The player account only needs
+read and execute access to run the launcher. Keep writes with the installer.
+Expect `active.version` to be `0.5.0-alpha.1`, `previous.version` to match
+`0.4.0-alpha.1` and `pending` to be empty. Do not activate twice.
+Proceed to [check the game](#verify-the-upgrade).
+
+### Windows and macOS
+
+Use the verified package for the installed OS and CPU. For Windows
+at the default path, run in elevated PowerShell from the extracted Windows directory.
+Adjust `$base` for a custom prefix and inspect status before installing.
+
+```powershell
+$base = Join-Path $env:ProgramFiles 'Certael'
+$launcher = Join-Path $base 'certael-agent.exe'
+& $launcher update-status --install-root $base
+```
+
+Stop if an update is pending. With 0.4.0-alpha.1 active, run the installer
+with the original prefix. Repeat the status check as a regular player in a
+new PowerShell session, setting the same variables first.
+
+```powershell
+.\install\install.ps1 -Prefix $base
+& $launcher update-status --install-root $base
+```
+
+On macOS use the same prefix and launcher layout as Linux with the macOS
+package. Use trusted platform-specific packages for system installations.
+Consult [publisher checks](CLIENT-INTEGRITY.md#pin-the-shared-updater) before
+running the corresponding installer.
+
+## Fresh Linux trial
+
+After extracting the archive above, create a temporary user-owned prefix.
+Save its path for future status checks. A fresh install has no prior slot.
+
+```bash
+prefix="$(mktemp -d)"
+printf 'Trial directory %s\n' "$prefix"
+base="$prefix/lib/certael-agent"
+launcher="$prefix/bin/certael-agent"
+"$package/install/install.sh" --prefix "$prefix"
+"$launcher" update-status --install-root "$base"
+```
+
+Expect `active.version` to be `0.5.0-alpha.1`. To build from source instead,
+run `cargo build --workspace --release --locked` at the Agent root. Use
+a complete distribution with both executables and the matching probe.
+
+## Verify the upgrade
+
+1. Confirm Core is ready through migration 028. Keep registrations and
+   the existing shared TUF root and update pin. Omit both provisioning
+   arguments on upgrades. A game's `--update-root` is separate.
+   For the first shared root, follow [root provisioning](UPDATES.md#provisioning-the-shared-agent-root).
+   Registered updates require a configured, trusted update service.
+2. For a registered build with a signed inventory on Linux or macOS, set `REGISTRATION_ID`
+   to the actual ID. Use the same registry and account as the original
+   installation. A new installation needs [registration](#register-a-game)
+   before this check. For a custom registry, supply its `--registry-root`.
+
+```bash
+"$launcher" list-games
+"$launcher" check-game --registration-id "${REGISTRATION_ID:?Choose a registered test game}"
+```
+
+For the default Windows install use the PowerShell variables set above.
+Set `$registrationId` to a verified game ID from the list.
+
+```powershell
+& $launcher list-games
+& $launcher check-game --registration-id $registrationId
+```
+
+3. Review any mismatch with the publisher. Use [repair](CLIENT-INTEGRITY.md#launch-and-file-checks)
+   only with user consent. Relaunch the protected test game and confirm
+   server acceptance of a fresh session. Check the previous slot again.
+4. If validation fails, keep protected admissions closed. With the game
+   closed and a verified previous slot confirmed, use [rollback](UPDATES.md#check-activation-and-rollback).
+   Restore the matching game and policies. Check status after switching.
+
+## Installation layout
+
+These commands are for a new system-wide installation. Existing installations should use [the upgrade steps](#upgrade-from-04).
 The Agent is installed once per computer. Games do not copy it into their own
 directory. The base install has no game-specific global trust store. Each game
 is added through a signed registration binding its public verification keys,
 TUF update root, executable path, channel, and publisher endpoints.
+
+For shared Agent updates, [provision the Agent public TUF root](UPDATES.md#provisioning-the-shared-agent-root)
+separately from game registration. The per-game root remains part of the
+signed registration format and cannot authorize installation-wide updates.
 
 ## Windows 11 x64
 
@@ -12,7 +179,6 @@ TUF update root, executable path, channel, and publisher endpoints.
 3. Run:
 
    ```powershell
-   Set-ExecutionPolicy -Scope Process Bypass
    .\install\install.ps1
    ```
 
@@ -82,8 +248,6 @@ atomic activation record and hashes the selected Agent before every start. This
 allows a verified update or rollback to take effect on the next launch without
 overwriting a running executable. See [UPDATES.md](UPDATES.md).
 
-Never install registration material sent through an unauthenticated chat message, never
-put a signing private key in it, and never mark a secret-looking private key as
-a false positive. The installer validates its strict schema, Ed25519 public-key
-material, validity windows, file type, and permissions before changing the
-active Agent version.
+Use registrations from a verified publisher. Keep private keys outside the
+installation. If game registration fails, inspect the active slot before
+retrying. The Agent installer can activate a slot before registering a game.
