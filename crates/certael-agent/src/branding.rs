@@ -303,7 +303,7 @@ mod tests {
     use super::*;
     use certael_agent_protocol::{VerificationKey, BRANDING_DOMAIN, PROTOCOL_VERSION};
     use ed25519_dalek::{Signer, SigningKey};
-    use rand_core::OsRng;
+    use getrandom::{rand_core::UnwrapErr, SysRng};
 
     fn png(width: u32, height: u32) -> Vec<u8> {
         let mut output = Vec::new();
@@ -327,7 +327,7 @@ mod tests {
         std::fs::create_dir(directory.path().join("icons")).unwrap();
         std::fs::write(directory.path().join("icons/game.png"), &icon).unwrap();
         std::fs::write(directory.path().join("icons/hero.png"), &hero).unwrap();
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::generate(&mut UnwrapErr(SysRng));
         let keys = VerificationKeyRing::new(vec![VerificationKey {
             key_id: "publisher".into(),
             key: key.verifying_key(),

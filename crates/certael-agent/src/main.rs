@@ -14,8 +14,8 @@ use certael_agent_updater::{
 };
 use clap::{Parser, Subcommand};
 use ed25519_dalek::SigningKey;
+use getrandom::{rand_core::UnwrapErr, SysRng};
 use prost::Message;
-use rand_core::OsRng;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -923,7 +923,7 @@ fn launch_with_root(
     automatic_update: Option<runtime::AutomaticUpdateBinding>,
 ) -> Result<()> {
     let snapshot = inspect_executable(&game)?;
-    let key = SigningKey::generate(&mut OsRng);
+    let key = SigningKey::generate(&mut UnwrapErr(SysRng));
     let hello = AgentHelloV1 {
         protocol_version: PROTOCOL_VERSION,
         agent_version: env!("CARGO_PKG_VERSION").into(),

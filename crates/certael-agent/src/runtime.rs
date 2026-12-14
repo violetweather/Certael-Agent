@@ -620,7 +620,7 @@ mod tests {
         VerificationKey, BUILD_MANIFEST_DOMAIN, LAUNCH_DOMAIN, POLICY_DOMAIN,
     };
     use ed25519_dalek::{Signer, SigningKey};
-    use rand_core::OsRng;
+    use getrandom::{rand_core::UnwrapErr, SysRng};
     use sha2::{Digest, Sha256};
     use std::io::Cursor;
 
@@ -649,8 +649,8 @@ mod tests {
     #[test]
     fn serves_verified_bundle_and_returns_chained_signed_report() {
         let now = now_unix().unwrap();
-        let root = SigningKey::generate(&mut OsRng);
-        let agent = SigningKey::generate(&mut OsRng);
+        let root = SigningKey::generate(&mut UnwrapErr(SysRng));
+        let agent = SigningKey::generate(&mut UnwrapErr(SysRng));
         let game = std::env::current_exe().unwrap();
         let snapshot = inspect_executable(&game).unwrap();
         let policy_claims = AgentPolicyClaimsV1 {

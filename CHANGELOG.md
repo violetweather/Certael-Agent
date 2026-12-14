@@ -6,6 +6,8 @@ All notable changes to Certael Agent are documented here.
 
 ## [0.5.0-alpha.1] - 2026-12-14
 
+- Updated the signature, TLS, JSON and desktop dependencies. Linux screen-reader support still depends on the standalone zvariant, zbus_names and zvariant_derive packages. CI reports these three maintenance notices for this alpha and rejects all other warnings.
+
 - Rebuilt the Agent with a light workspace, sidebar navigation and local illustrations. The launch window pairs the game cover with a vertical checklist. Narrow windows keep game identity and recovery controls above the history.
 
 - Updated the native Games, Recovery and Privacy views across all eight languages. The library shows verified game names and icons when available. Recovery shows installed versions and asks before rollback.

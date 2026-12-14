@@ -43,7 +43,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
         with:
           toolchain: 1.97.0
-          components: clippy
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           # Only main writes the cache. Pull requests read it.
@@ -92,7 +92,19 @@ jobs:
       - name: Install cargo-audit
         if: steps.cargo-audit.outputs.cache-hit != 'true'
         run: cargo install cargo-audit --version 0.22.2 --locked
-      - run: cargo audit --deny warnings
+      - name: Audit dependencies and report AccessKit maintenance notices
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --no-deps --locked --format-version 1 | jq -r '.packages[] | select(.name == "certael-agent") | .version')
+          if [[ "$version" != 0.5.0-alpha.1 ]]; then
+            exec cargo audit --deny warnings
+          fi
+          # Keep the full audit visible and fail on any vulnerability before
+          # allowing only the three Linux accessibility maintenance notices.
+          cargo audit
+          echo "::warning::Agent 0.5.0-alpha.1 only: AccessKit uses zvariant (RUSTSEC-2026-0370), zbus_names (0371) and zvariant_derive (0372). Revisit with zbus 6 support."
+          cargo audit --deny warnings --ignore RUSTSEC-2026-0370 --ignore RUSTSEC-2026-0371 --ignore RUSTSEC-2026-0372
 
   sbom:
     runs-on: ubuntu-24.04

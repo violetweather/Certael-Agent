@@ -1307,7 +1307,7 @@ fn validate_report(report: &AgentIntegrityReportV1) -> Result<(), ProtocolError>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand_core::OsRng;
+    use getrandom::{rand_core::UnwrapErr, SysRng};
 
     fn report() -> AgentIntegrityReportV1 {
         AgentIntegrityReportV1 {
@@ -1326,7 +1326,7 @@ mod tests {
 
     #[test]
     fn signed_report_verifies_and_tampering_fails() {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::generate(&mut UnwrapErr(SysRng));
         let signed = sign_report(report(), &key).unwrap();
         verify_report(&signed, &key.verifying_key()).unwrap();
         let mut tampered = signed;
@@ -1339,7 +1339,7 @@ mod tests {
 
     #[test]
     fn invalid_nonce_is_rejected() {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::generate(&mut UnwrapErr(SysRng));
         let mut value = report();
         value.challenge_nonce = vec![0; 4];
         assert_eq!(
@@ -1350,7 +1350,7 @@ mod tests {
 
     #[test]
     fn signed_branding_is_bound_and_rejects_unsafe_display_text() {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::generate(&mut UnwrapErr(SysRng));
         let claims = BrandingManifestClaimsV1 {
             protocol_version: PROTOCOL_VERSION,
             registration_id: "sample-production".into(),
@@ -1419,7 +1419,7 @@ mod tests {
 
     #[test]
     fn launch_bundle_errors_identify_the_failing_component() {
-        let root = SigningKey::generate(&mut OsRng);
+        let root = SigningKey::generate(&mut UnwrapErr(SysRng));
         let missing_policy = AgentLaunchBundleV1 {
             signed_policy: vec![],
             signed_launch_grant: vec![1],
@@ -1487,7 +1487,7 @@ mod tests {
 
     #[test]
     fn verifies_bound_short_lived_launch_grant() {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::generate(&mut UnwrapErr(SysRng));
         let claims = AgentLaunchGrantClaimsV1 {
             protocol_version: 1,
             grant_id: "grant-1".into(),
@@ -1524,7 +1524,7 @@ mod tests {
 
     #[test]
     fn verifies_policy_and_rejects_revoked_key() {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::generate(&mut UnwrapErr(SysRng));
         let claims = AgentPolicyClaimsV1 {
             protocol_version: 1,
             policy_id: "competitive-default".into(),
@@ -1566,8 +1566,8 @@ mod tests {
 
     #[test]
     fn launch_bundle_binds_policy_key_build_and_agent_version() {
-        let root = SigningKey::generate(&mut OsRng);
-        let agent = SigningKey::generate(&mut OsRng);
+        let root = SigningKey::generate(&mut UnwrapErr(SysRng));
+        let agent = SigningKey::generate(&mut UnwrapErr(SysRng));
         let policy_claims = AgentPolicyClaimsV1 {
             protocol_version: 1,
             policy_id: "competitive".into(),
@@ -1729,7 +1729,7 @@ mod tests {
 
     #[test]
     fn rejects_noncanonical_claim_encoding() {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::generate(&mut UnwrapErr(SysRng));
         // Field 1 encoded with a non-minimal varint. Prost accepts it, but the
         // canonical re-encoding differs and must therefore be rejected.
         let claims = vec![0x08, 0x81, 0x00];
