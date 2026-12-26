@@ -76,7 +76,7 @@ launcher="$prefix/bin/certael-agent"
 Confirm `active.version` is `0.5.0-alpha.1` and `pending` is empty.
 If a pending slot exists, reconcile it through [the update guide](UPDATES.md#check-activation-and-rollback)
 before continuing. If the 1.0.0 directory already exists, inspect
-its activation state. After a rollback follow [the return procedure](UPDATES.md#return-to-05-after-a-rollback).
+its activation state. After a rollback follow [Return to 1.0 after rollback](UPDATES.md#return-to-10-after-rollback).
 Do not delete it, change the version flag or reinstall
 over it. Otherwise run the following from the same shell.
 
