@@ -114,6 +114,8 @@ still listed as previous, resolve the issue and verify the policy and slot
 before switching back. Do not reinstall over that directory. On a shared
 installation, recheck status as a regular player. Keep the trust files.
 
+<a id="return-to-05-after-a-rollback"></a>
+
 ### Return to 1.0 after rollback
 
 Confirm 0.5.0-alpha.1 is active, 1.0.0 is the verified previous slot and
