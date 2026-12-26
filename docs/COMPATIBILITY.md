@@ -50,7 +50,7 @@ The Agent CLI can independently verify the Core-compatible binary manifest:
 certael-agent compatibility-check \
   --manifest compatibility.pb \
   --trust-store compatibility-trust-store.json \
-  --product agent --version 0.5.0-alpha.1 --protocol 1
+  --product agent --version 1.0.0 --protocol 1
 ```
 
 The compatibility key is a dedicated offline release key. A game publisher's
@@ -95,9 +95,9 @@ signed policy to:
 If your game ships a native Linux build, prefer it on Steam Deck: the native
 Linux Agent keeps full hardening and reports `agent.compatibility_layer=none`.
 
-## Direct upgrade to 0.5.0-alpha.1
+## Direct upgrade to 1.0.0
 
-Move from Agent 0.4.0-alpha.1 and Core 0.4.0-alpha.4 to 0.5.0-alpha.1 together. Both use protocol
+Move from Agent 0.5.0-alpha.1 and Core 0.5.0-alpha.1 to 1.0.0 together. Both use protocol
 v1. Build metadata following a plus sign does not change whether a version is
 withdrawn. Prerelease identifiers still distinguish versions. Check the
 [installation steps](INSTALLING.md) before replacing the current slot.

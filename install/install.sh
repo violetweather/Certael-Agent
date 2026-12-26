@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: sudo ./install.sh [--prefix /usr/local] [--agent-update-root FILE] [--agent-update-pq-key FILE] [--apple-team-id ID] [--version 0.5.0-alpha.1] [--registration FILE --publisher-trust-store FILE --update-root FILE --game-root DIR]" >&2
+  echo "Usage: sudo ./install.sh [--prefix /usr/local] [--agent-update-root FILE] [--agent-update-pq-key FILE] [--apple-team-id ID] [--version 1.0.0] [--registration FILE --publisher-trust-store FILE --update-root FILE --game-root DIR]" >&2
 }
 
 replace_link() {
@@ -13,7 +13,7 @@ replace_link() {
 }
 
 prefix=/usr/local
-version=0.5.0-alpha.1
+version=1.0.0
 agent_update_pq_key= apple_team_id=
 agent_update_root= registration= publisher_trust_store= update_root= game_root=
 while [[ $# -gt 0 ]]; do

@@ -2,12 +2,12 @@
 
 Certael Agent is the optional user-mode integrity companion for [Certael](https://github.com/violetweather/Certael). It launches approved game builds, establishes a private inherited channel with the game, and produces nonce-bound, signed integrity reports for the authoritative server.
 
-The Agent is pre-1.0. It has no kernel driver, does not make a client trustworthy, and never authorizes gameplay state. Its evidence is advisory and must be combined with server-authoritative validation.
+The Agent has no kernel driver, does not make a client trustworthy, and never authorizes gameplay state. Its evidence is advisory and must be combined with server-authoritative validation.
 
-## Agent 0.5.0-alpha.1
+## Agent 1.0.0
 
-[Agent downloads and checksums](https://github.com/violetweather/Certael-Agent/releases/tag/v0.5.0-alpha.1) ·
-[Matching Core release](https://github.com/violetweather/Certael/releases/tag/v0.5.0-alpha.1) ·
+[Agent downloads and checksums](https://github.com/violetweather/Certael-Agent/releases/tag/v1.0.0) ·
+[Matching Core release](https://github.com/violetweather/Certael/releases/tag/v1.0.0) ·
 [Release notes](CHANGELOG.md)
 
 The redesigned desktop app brings Games, Recovery and Privacy together in
@@ -16,16 +16,16 @@ server admission. Signed updates use installation-owned trust. Wine, Proton
 and Steam Deck compatibility reporting is available to game operators.
 
 Use the checksum file from this exact tag. The platform archive names stay
-the same across versions. This alpha does not include Windows Authenticode
+the same across versions. Version 1.0.0 does not include Windows Authenticode
 signing or macOS notarization.
 
-## Upgrade to 0.5.0-alpha.1
+## Upgrade to 1.0.0
 
-[Move Agent 0.4.0-alpha.1 directly to 0.5.0-alpha.1](docs/INSTALLING.md)
-at the original install location. Use the target [Agent archive](docs/INSTALLING.md#get-the-050-alpha1-package)
+[Move Agent 0.5.0-alpha.1 directly to 1.0.0](docs/INSTALLING.md)
+at the original install location. Use the target [Agent archive](docs/INSTALLING.md#get-the-100-package)
 for your platform. Keep the previous slot, update metadata, trust files and
 registrations. [Verify the active version](docs/INSTALLING.md#verify-the-upgrade)
-and test the game with Core 0.5.0-alpha.1. If needed, [roll back](docs/UPDATES.md#roll-back-a-failed-upgrade).
+and test the game with Core 1.0.0. If needed, [roll back](docs/UPDATES.md#roll-back-a-failed-upgrade).
 
 See [AGENTS.md](AGENTS.md) for automation and [client integrity](docs/CLIENT-INTEGRITY.md)
 for optional features after the upgrade.
@@ -69,11 +69,11 @@ rollback. A pending update must be resolved first. See [update recovery](docs/UP
 private and the game server's role. Tab moves between controls. Enter or
 Space activates the focused button.
 
-## Development branch tools
+## Installation diagnostics and offline tools
 
-The next build adds [installation diagnostics](docs/INSTALLING.md#diagnose-a-source-build)
+Agent 1.0.0 adds [installation diagnostics](docs/INSTALLING.md#diagnose-a-source-build)
 and [offline root assembly](docs/TUF-CEREMONY.md#assemble-a-public-root).
-Use the source build when following those instructions. Published alpha downloads stay unchanged.
+Use the packaged binary for diagnostics and the reviewed source checkout for the offline script. Read the [release limitations](https://github.com/violetweather/Certael-Agent/blob/main/RELEASE-1.0.0.md) before rollout.
 
 ## Build from source
 

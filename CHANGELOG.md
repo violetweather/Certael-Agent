@@ -4,6 +4,11 @@ All notable changes to Certael Agent are documented here.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-26
+
+- Upgrade from 0.5.0-alpha.1 at the original prefix. The probe ABI, IPC and report protocol remain at 1.
+- [Read the release limitations](RELEASE-1.0.0.md) for unsigned platforms, Linux dependency notices and outstanding independent verification.
+
 - Added a read-only `doctor` command for installed slots and optional game inventories.
 - Added offline assembly of public TUF roots with detached Ed25519 signatures.
   The Linux update trial now rotates all root keys and checks expired metadata,

@@ -1,6 +1,6 @@
 # Agent protocol v1
 
-The direct upgrade from Agent 0.4.0-alpha.1 to 0.5.0-alpha.1 keeps protocol v1. Test a signed launch and revocation with the existing keys before switching formats.
+The direct upgrade from Agent 0.5.0-alpha.1 to 1.0.0 keeps protocol v1. Test a signed launch and revocation with the existing keys before switching formats.
 
 The optional [hybrid grant](CLIENT-INTEGRITY.md#grant-keys) keeps the v1
 envelope. Policy, launch, build manifest and revocation signatures under a
@@ -10,7 +10,7 @@ length of the ASCII key ID, that ID, the corresponding v1 domain including
 its null terminator, and the canonical claims. Both must pass. Game
 registrations and ephemeral reports keep their existing Ed25519 signatures.
 
-The [0.5.0-alpha.1 installation](INSTALLING.md) retains protocol v1. Record product versions and wire versions separately when checking a new game build.
+The [1.0.0 installation](INSTALLING.md) retains protocol v1. Record product versions and wire versions separately when checking a new game build.
 
 The normative schema is mirrored by `certael.agent.v1` in Certael Core. Production messages use deterministic Protobuf encoding with a 64 KiB limit. JSON is diagnostic only.
 
@@ -38,7 +38,7 @@ launch grant must agree on tenant, game, and environment. A server migration req
 new Agent session and signed grant; an existing binding is never edited. Trust
 roots are never accepted from the game channel.
 
-Pre-1.0 build-manifest v1 now also requires signed Core SDK, engine adapter,
+Build-manifest v1 requires signed Core SDK, engine adapter,
 adapter version, Core C ABI, action protocol, Agent protocol, and probe ABI
 fields. Agent `v0.3.0-alpha.1` is therefore a coordinated breaking alpha update:
 older manifests must be regenerated and older Agents cannot decode the new

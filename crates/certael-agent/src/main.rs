@@ -33,10 +33,7 @@ mod windows_environment;
 mod windows_launch;
 
 #[derive(Parser)]
-#[command(
-    name = "certael-agent",
-    about = "Certael user-mode integrity agent (pre-1.0)"
-)]
+#[command(name = "certael-agent", about = "Certael user-mode integrity agent")]
 struct Cli {
     #[command(subcommand)]
     command: Option<Commands>,

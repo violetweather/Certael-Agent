@@ -1,8 +1,8 @@
 # Secure updates
 
-For 0.5.0-alpha.1 see [optional hybrid update verification](CLIENT-INTEGRITY.md#pin-the-shared-updater). Keep the installation pin on upgrades.
+For 1.0.0 see [optional hybrid update verification](CLIENT-INTEGRITY.md#pin-the-shared-updater). Keep the installation pin on upgrades.
 
-**Agent 0.4.0-alpha.1 to 0.5.0-alpha.1** uses the [same-prefix installer](INSTALLING.md#upgrade-from-04).
+**Agent 0.5.0-alpha.1 to 1.0.0** uses the [same-prefix installer](INSTALLING.md#upgrade-from-050-alpha1).
 A full installer activates the new slot. A staged download follows the
 separate activation process below. Preserve existing trust material.
 
@@ -58,8 +58,9 @@ GUI's OS-native administrator approval flow (Windows UAC, macOS administrator
 authorization, or Linux PolicyKit) before writing the immutable install slot.
 See [COMPATIBILITY.md](COMPATIBILITY.md).
 
-Stable `v1.*` workflows fail unless Windows Authenticode and macOS Developer ID
-signing/notarization credentials are available. Archives are checksummed,
+The 1.0.0 archives lack Windows Authenticode, Apple Developer ID and
+notarization. Sites enforcing those checks must keep their approved version.
+The normal platform-signing requirements resume with the next 1.x release. Archives are checksummed,
 SBOM-attached, provenance-attested, and keyless-signed. The offline 2-of-3 TUF
 root ceremony remains an operator release gate.
 
@@ -112,27 +113,14 @@ and previous slots. Running it twice switches back. If the new version is
 still listed as previous, resolve the issue and verify the policy and slot
 before switching back. Do not reinstall over that directory. On a shared
 installation, recheck status as a regular player. Keep the trust files.
-Earlier 0.4 Agents cannot enforce the supplemental update pin. Restrict
-updates until a compatible version is restored. Recheck the approved game
-registration, protected launch and signed version policy.
 
-### Return to 0.5 after a rollback
+### Return to 1.0 after rollback
 
-On Linux and macOS, the 0.4 Agent writes an owner-only activation record
-when switching back to 0.5. With the game closed, confirm that the active
-slot is 0.4.0-alpha.1, the verified previous slot is 0.5.0-alpha.1, and no
-update is pending. Only after approving the retry, run these commands **once**
-as the installation owner. Stop on any error.
-
-```bash
-"$prefix/bin/certael-agent" rollback-update --install-root "$base" &&
-  "$prefix/bin/certael-agent" recover-update --install-root "$base"
-```
-
-The first command selects 0.5. The second rechecks the slots and writes
-the shared record with the new Agent. If 0.5 is already active but only
-the owner can read status, run **only** the second command. Verify
-`update-status` as a regular player before reopening the game.
+Confirm 0.5.0-alpha.1 is active, 1.0.0 is the verified previous slot and
+no operation is pending. Once the original problem is fixed and policy
+permits 1.0.0, run the rollback command above exactly once to swap slots.
+Check the active version, then repeat a protected launch as a regular user.
+Keep the installation root, supplemental pin and metadata throughout.
 
 ## Verification fixture
 

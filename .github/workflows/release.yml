@@ -2,12 +2,45 @@ name: release
 on:
   push:
     tags: ['v*']
+  workflow_run:
+    workflows: [ci]
+    branches: [main]
+    types: [completed]
+
+env:
+  PACKAGE_TAG: ${{ github.event_name == 'workflow_run' && 'v1.0.0' || github.ref_name }}
+
 permissions:
   contents: read
   id-token: write
   attestations: write
 jobs:
+  source:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_sha == github.sha &&
+       github.event.workflow_run.conclusion == 'success' &&
+       startsWith(github.event.workflow_run.head_commit.message, 'Release Certael Agent v1.0.0 (#'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify the reviewed release revision
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+            gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.message' |
+              sed -n '1p' | grep -Ex 'Release Certael Agent v1\.0\.0 \(#[0-9]+\)'
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v1.0.0" --jq '[.[] | select(.ref=="refs/tags/v1.0.0")] | length')" = 0
+          fi
+
   build:
+    needs: source
     strategy:
       fail-fast: false
       matrix:
@@ -36,7 +69,7 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --release --locked --target ${{ matrix.target }}
       - name: Require and apply Windows production signatures
-        if: runner.os == 'Windows' && startsWith(github.ref_name, 'v1.')
+        if: runner.os == 'Windows' && startsWith(env.PACKAGE_TAG, 'v1.') && env.PACKAGE_TAG != 'v1.0.0'
         shell: pwsh
         env:
           CERTIFICATE_BASE64: ${{ secrets.WINDOWS_AUTHENTICODE_PFX_BASE64 }}
@@ -51,7 +84,7 @@ jobs:
               "target/${{ matrix.target }}/release/certael_agent_probe.dll"
             )
       - name: Require and apply macOS production signatures
-        if: runner.os == 'macOS' && startsWith(github.ref_name, 'v1.')
+        if: runner.os == 'macOS' && startsWith(env.PACKAGE_TAG, 'v1.') && env.PACKAGE_TAG != 'v1.0.0'
         shell: bash
         env:
           MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_DEVELOPER_ID_P12_BASE64 }}
@@ -71,7 +104,7 @@ jobs:
           cp "target/${{ matrix.target }}/release/certael-agent" dist/
           cp "target/${{ matrix.target }}/release/certael-agent-launcher" dist/
           cp target/${{ matrix.target }}/release/libcertael_agent_probe.* dist/ 2>/dev/null || true
-          cp README.md AGENTS.md SECURITY.md LICENSE crates/certael-agent/src/ui/fonts/OFL.txt include/certael_agent_probe.h release/compatibility-v1.json dist/
+          cp README.md AGENTS.md SECURITY.md CHANGELOG.md RELEASE-1.0.0.md LICENSE crates/certael-agent/src/ui/fonts/OFL.txt include/certael_agent_probe.h release/compatibility-v1.json dist/
           cp -R install dist/
           cp -R examples dist/
           mkdir -p dist/docs
@@ -80,7 +113,7 @@ jobs:
             docs/LAUNCH-SPLASH.md docs/ROADMAP.md docs/CLIENT-INTEGRITY.md dist/docs/
           tar -C dist -czf "${{ matrix.artifact }}.tar.gz" .
       - name: Notarize stable macOS archive
-        if: runner.os == 'macOS' && startsWith(github.ref_name, 'v1.')
+        if: runner.os == 'macOS' && startsWith(env.PACKAGE_TAG, 'v1.') && env.PACKAGE_TAG != 'v1.0.0'
         shell: bash
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -113,7 +146,7 @@ jobs:
           Copy-Item "target/${{ matrix.target }}/release/certael-agent.exe" dist/
           Copy-Item "target/${{ matrix.target }}/release/certael-agent-launcher.exe" dist/
           Copy-Item "target/${{ matrix.target }}/release/certael_agent_probe.dll" dist/
-          Copy-Item README.md,AGENTS.md,SECURITY.md,LICENSE,crates/certael-agent/src/ui/fonts/OFL.txt,include/certael_agent_probe.h,release/compatibility-v1.json dist/
+          Copy-Item README.md,AGENTS.md,SECURITY.md,CHANGELOG.md,RELEASE-1.0.0.md,LICENSE,crates/certael-agent/src/ui/fonts/OFL.txt,include/certael_agent_probe.h,release/compatibility-v1.json dist/
           Copy-Item install -Destination dist/install -Recurse
           Copy-Item examples -Destination dist/examples -Recurse
           New-Item -ItemType Directory -Force dist/docs
@@ -157,7 +190,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo install cargo-cyclonedx --version 0.5.9 --locked
-          bash scripts/package-sbom.sh "release/certael-agent-sbom-${GITHUB_REF_NAME}.tar.gz"
+          bash scripts/package-sbom.sh "release/certael-agent-sbom-${PACKAGE_TAG}.tar.gz"
       - name: Checksums
         run: (cd release && sha256sum * > checksums-sha256.txt)
       - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
@@ -174,8 +207,18 @@ jobs:
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
         run: |
           set -euo pipefail
-          flags=(--repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes)
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            flags+=(--prerelease)
+          flags=(--repo "$GITHUB_REPOSITORY")
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v1.0.0" --jq '[.[] | select(.ref=="refs/tags/v1.0.0")] | length')" = 0
+            flags+=(--target "$GITHUB_SHA")
+          else
+            flags+=(--verify-tag)
           fi
-          gh release create "$GITHUB_REF_NAME" release/* "${flags[@]}"
+          if [[ "$PACKAGE_TAG" == v1.0.0 ]]; then
+            flags+=(--notes-file RELEASE-1.0.0.md)
+          else
+            flags+=(--generate-notes)
+            if [[ ! "$PACKAGE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then flags+=(--prerelease); fi
+          fi
+          gh release create "$PACKAGE_TAG" release/* "${flags[@]}"

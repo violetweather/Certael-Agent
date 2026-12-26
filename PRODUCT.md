@@ -42,4 +42,4 @@ Meet WCAG 2.2 AA. All states, progress, and severity must remain understandable 
 
 ## Upgrade checks
 
-In the [0.4.0-alpha.1 to 0.5.0-alpha.1 upgrade](docs/INSTALLING.md), the player keeps one installation and existing game registrations. A full installer switches slots once. A failed launch should lead to a clear recovery choice.
+In the [0.5.0-alpha.1 to 1.0.0 upgrade](docs/INSTALLING.md), the player keeps one installation and existing game registrations. A full installer switches slots once. A failed launch should lead to a clear recovery choice.

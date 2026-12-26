@@ -54,4 +54,4 @@ There are no unresolved P0 or P1 findings.
 
 ## Upgrade checks
 
-For [0.4.0-alpha.1 to 0.5.0-alpha.1](INSTALLING.md#upgrade-from-04), repeat the registered launch and rollback with the existing signed game branding. The earlier audit does not certify a new package.
+For [0.5.0-alpha.1 to 1.0.0](INSTALLING.md#upgrade-from-050-alpha1), repeat the registered launch and rollback with the existing signed game branding. The earlier audit does not certify a new package.
