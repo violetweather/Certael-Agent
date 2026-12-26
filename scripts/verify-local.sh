@@ -23,6 +23,7 @@ if [[ "$(uname -s)" == Linux || "$(uname -s)" == Darwin ]]; then
   "$package/install/install.sh" --prefix "$prefix" --version 0.0.0-local
   "$prefix/bin/certael-agent" update-status \
     --install-root "$prefix/lib/certael-agent" >/dev/null
+  "$prefix/bin/certael-agent" doctor --install-root "$prefix/lib/certael-agent" | grep -q '"ready_for_update":true'
   "$prefix/bin/certael-agent" list-games >/dev/null
 fi
 

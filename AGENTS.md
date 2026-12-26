@@ -2,8 +2,8 @@
 
 ## Direct Agent upgrade
 
-The supported walkthrough starts at Agent `0.4.0-alpha.1` and targets
-`0.5.0-alpha.1`. Core moves from `0.4.0-alpha.4` to `0.5.0-alpha.1`.
+The supported walkthrough starts at Agent `0.5.0-alpha.1` and targets
+`1.0.0`. Core moves from `0.5.0-alpha.1` to `1.0.0`.
 Skip desktop setup for modes that do not use the companion.
 
 - Read [the installer guide](docs/INSTALLING.md) and [rollback steps](docs/UPDATES.md#roll-back-a-failed-upgrade).
@@ -13,7 +13,7 @@ Skip desktop setup for modes that do not use the companion.
   an unexpected prefix or a failed verification. If the target is already
   active, verify the registered game and skip installation.
 - Run the full installer once at the original prefix. Expect active
-  `0.5.0-alpha.1`, previous `0.4.0-alpha.1` and no pending slot. Preserve the
+  `1.0.0`, previous `0.5.0-alpha.1` and no pending slot. Preserve the
   shared TUF root, optional public pin, metadata and registrations. Never
   pass `--version` to relabel a binary. No second activation is needed.
 - After a shared install, test the launcher as a separate player account. On Linux run `bash scripts/smoke-shared-install.sh target/release` with a disposable test prefix and access to the `nobody` account.
@@ -45,5 +45,13 @@ Skip desktop setup for modes that do not use the companion.
 6. Keep the Cargo workspace, lockfile, both installer defaults, release
    compatibility metadata and documentation aligned. Validate the package
    contents and capture checksums before distributing a staging build.
-   Report untested operating systems and follow [release evidence](docs/ROADMAP.md)
+   Preserve platform publisher policies even if an unsigned build cannot be installed. Report untested operating systems and follow [release evidence](docs/ROADMAP.md)
    for production. Label unsigned staging builds explicitly.
+
+## Checks for 1.0.0
+
+With the verified target binary, run `doctor --install-root <root>` directly before a staged
+update. Include `--registration-id <id>` to verify the game inventory. Check the exit
+status. Never infer successful admission from a local inventory check. Keep
+`scripts/root_ceremony.py` on an offline machine and give it public data only.
+Use disposable keys in the signed update rehearsal. Do not use them for deployment.

@@ -1,6 +1,6 @@
 param(
     [string]$Prefix = "$env:ProgramFiles\Certael",
-    [string]$Version = "0.5.0-alpha.1",
+    [string]$Version = "1.0.0",
     [string]$Registration,
     [string]$PublisherTrustStore,
     [string]$UpdateRoot,

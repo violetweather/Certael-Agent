@@ -1,6 +1,6 @@
 # Publisher launch splash
 
-After [upgrading to 0.5.0-alpha.1](INSTALLING.md#upgrade-from-04), check the active slot and relaunch one registered test game. Keep its signed branding and registration intact during rollback.
+After [upgrading to 1.0.0](INSTALLING.md#upgrade-from-050-alpha1), check the active slot and relaunch one registered test game. Keep its signed branding and registration intact during rollback.
 
 Certael Agent can present a signed, game-branded launcher while
 protected play is being established. The window is intentionally a launch

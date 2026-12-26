@@ -1,6 +1,6 @@
 # TUF root ceremony and release evidence
 
-For [the 0.5.0-alpha.1 upgrade](INSTALLING.md#upgrade-from-04), preserve the installation-owned root and metadata. A routine binary upgrade does not require a new root ceremony.
+For [the 1.0.0 upgrade](INSTALLING.md#upgrade-from-050-alpha1), preserve the installation-owned root and metadata. A routine binary upgrade does not require a new root ceremony.
 
 After the ceremony, provision only the verified public root using the [installation procedure](UPDATES.md#provisioning-the-shared-agent-root). Keep publisher registration roots separate. Preserve the active root and metadata during a package update.
 
@@ -61,3 +61,40 @@ Publish no secrets. Retain:
 
 The checkbox in `ROADMAP.md` stays unchecked until this evidence exists and a
 second trusted maintainer has reviewed it.
+
+## Assemble a public root
+
+The development tool requires Python 3.11+ and the cryptography package.
+Prepare dependencies on a separate machine and verify them before offline use.
+This profile uses six distinct Ed25519 public keys and non-consistent snapshots.
+Use lowercase 32-byte public keys in hex, in the indicated order.
+
+```sh
+python3 scripts/root_ceremony.py prepare 1 "$EXPIRES" \
+  "$ROOT_A" "$ROOT_B" "$ROOT_C" "$TARGETS" "$SNAPSHOT" "$TIMESTAMP" \
+  -o root.body
+```
+
+Use a UTC expiry such as `2028-01-01T00:00:00Z`. Inspect the output, verify
+key IDs and confirm the printed SHA-256 independently. Each custodian signs
+the exact bytes of root.body with their offline signer, without a final
+newline. Each detached signature file is one JSON object with `keyid`
+from the root role and `sig` containing the lowercase 64-byte signature in
+hex. Private keys never go into the assembly tool.
+
+```sh
+python3 scripts/root_ceremony.py assemble root.body a.json b.json -o root.json
+python3 scripts/root_ceremony.py assemble next.body a.json b.json d.json e.json \
+  --previous root.json --pin "$TRUSTED_PRIOR_SHA256" -o 2.root.json
+```
+
+For rotation, prepare the next sequential version first. Use an independently
+trusted prior file digest. The assembler accepts the canonical root profile
+it generates. Two distinct authorized signatures are required for each of the
+previous and next root roles. A continuing signer submits one signature.
+Check expiry and verify the new metadata with an independent TUF client
+before provisioning it. The tool refuses to overwrite existing outputs.
+
+The Linux rehearsal in `scripts/smoke-signed-update.py` uses throwaway keys,
+an isolated repository, and real update and recovery calls. It demonstrates
+a rotation and failed updates without changing installed player software.

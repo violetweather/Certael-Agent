@@ -2,7 +2,11 @@
 
 The Linux 0.5.0-alpha.1 installer trial covers a fresh prefix, a direct upgrade from 0.4.0-alpha.1 and rollback to that slot. The [local signed fixture](UPDATES.md#check-activation-and-rollback) uses temporary keys. These checks leave production custody and cross-platform evidence open.
 
-This repository remains pre-1.0 until every gate has published evidence.
+The 1.0.0 test fixture exercises the full offline signing threshold using
+disposable public metadata and the real updater. The [ceremony](TUF-CEREMONY.md)
+still needs distinct human custodians and independent verification.
+
+1.0.0 is a product release with [explicit exceptions](https://github.com/violetweather/Certael-Agent/blob/main/RELEASE-1.0.0.md). The unchecked rows remain outstanding. The version number alone cannot establish production assurance.
 
 - [x] Separate repository and license boundary
 - [x] Canonical v1 report model and Ed25519 proof
@@ -25,7 +29,7 @@ This repository remains pre-1.0 until every gate has published evidence.
 - [x] Timed heartbeat, report deadline, expiry, disconnect-grace, and signed-revocation state machine
 - [x] Trusted automatic update selection and GUI launch/update/recovery controls
 - [x] Stable process-start identity binding on Windows, macOS, and Linux
-- [x] Stable-release workflow gates for Authenticode, Developer ID, and notarization credentials
+- [x] Workflow gates after 1.0.0 for Authenticode, Developer ID, and notarization credentials
 - [ ] Exercised offline 2-of-3 TUF root ceremony
 - [x] Windows child-process mitigations and Agent process mitigations
 - [ ] Windows Authenticode signing and validation evidence

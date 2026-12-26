@@ -103,6 +103,6 @@ The system uses egui fallback fonts for missing glyphs.
 
 ## Upgrade checks
 
-For 0.5.0-alpha.1 distinguish an update waiting for relaunch from an active
+For 1.0.0 distinguish an update waiting for relaunch from an active
 installation. Check the active slot before and after a rollback. Verify
 recovery with and without a previous version and without a resolved install.

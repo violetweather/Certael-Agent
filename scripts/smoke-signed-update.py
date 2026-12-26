@@ -1,4 +1,5 @@
 """Linux integration fixture. Requires Python cryptography and OpenSSL. No live services."""
+import root_ceremony as ceremony
 import datetime
 import functools
 import hashlib
@@ -27,7 +28,7 @@ def digest(data):
 pq_fixture = os.getenv("CERTAEL_TEST_PQ_FIXTURES")
 
 
-def repository(base, omit_signature):
+def repository(base, omit_signature, fault=None):
     files = base / "repo"
     files.mkdir()
     private, keys, roles = {}, {}, {}
@@ -44,6 +45,8 @@ def repository(base, omit_signature):
 
     def publish(role, **fields):
         expiry = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1)
+        if fault == "expired" and role == "timestamp":
+            expiry -= datetime.timedelta(hours=2)
         body = dict(_type=role, spec_version="1.0.0", version=1,
                     expires=expiry.strftime("%Y-%m-%dT%H:%M:%SZ"), **fields)
         signers = roles[role]["keyids"][:roles[role]["threshold"]]
@@ -53,6 +56,24 @@ def repository(base, omit_signature):
         return dict(version=1, length=len(data), hashes=dict(sha256=digest(data)))
 
     publish("root", keys=keys, roles=roles, consistent_snapshot=False)
+    # Rotate all three offline signers. The real updater must verify both thresholds.
+    trusted = json.loads((files / "root.json").read_bytes())
+    offline = [Ed25519PrivateKey.generate() for _ in range(3)]
+    public = [k.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex() for k in offline]
+    online = [keys[roles[r]["keyids"][0]]["keyval"]["public"] for r in ceremony.ROLES[1:]]
+    body = ceremony.profile(2, trusted["signed"]["expires"], public + online)
+    old_ids = roles["root"]["keyids"]
+    new_ids = body["roles"]["root"]["keyids"]
+    private.update(zip(new_ids, offline))
+    signatures = [dict(keyid=k, sig=private[k].sign(encode(body)).hex()) for k in old_ids[:2] + new_ids[:2]]
+    for bad in (signatures[:2], signatures[2:], signatures[1:], signatures + signatures[:1]):
+        try:
+            ceremony.assemble(body, bad, trusted)
+        except ValueError:
+            continue
+        raise RuntimeError("Accepted an invalid root transition")
+    rotated = ceremony.assemble(body, signatures, trusted)
+    (files / "2.root.json").write_bytes(encode(rotated))
     targets = {}
     for version in ("1.0.0", "1.1.0"):
         name = "fixture-" + version
@@ -68,6 +89,13 @@ def repository(base, omit_signature):
     target_meta = publish("targets", targets=targets)
     snapshot = publish("snapshot", meta={"targets.json": target_meta})
     publish("timestamp", meta={"snapshot.json": snapshot})
+    if fault == "removed":
+        (files / "fixture-1.0.0").unlink()
+    elif fault == "changed":
+        (files / "fixture-1.0.0").write_bytes(b"unexpected")
+    elif fault == "quorum":
+        rotated["signatures"].pop()
+        (files / "2.root.json").write_bytes(encode(rotated))
     return files
 
 
@@ -88,8 +116,8 @@ def tls(base):
     return context
 
 
-def main(binary, base, omit_signature=False):
-    files = repository(base, omit_signature)
+def main(binary, base, omit_signature=False, fault=None):
+    files = repository(base, omit_signature, fault)
     root = base / "installation"
     root.mkdir()
     if pq_fixture:
@@ -114,24 +142,32 @@ def main(binary, base, omit_signature=False):
                         "--targets-url", url, "--version", version, "--target-name", name,
                         "--datastore", base / "state", "--staging", base / "stage")
                 except subprocess.CalledProcessError:
-                    if not omit_signature or installed.exists() or (base / "stage" / name).exists():
+                    if (not omit_signature and not fault) or installed.exists() or (base / "stage" / name).exists():
                         raise
-                    print("PASS: pinned installation refused TUF-only target before installation")
+                    if (root / "activation.json").exists():
+                        raise RuntimeError("Failed update changed activation")
+                    print("Refused update", fault or "missing ML-DSA target signature")
                     return
-                if omit_signature:
-                    raise ValueError("Expected mandatory Agent target signature")
+                if fault or omit_signature:
+                    raise ValueError("Expected an update failure")
                 if installed.read_bytes() != (files / name).read_bytes():
                     raise ValueError("Unexpected fixture content")
                 if json.loads(run("activate-update"))["active"]["version"] != version:
                     raise ValueError("Activation failed")
             if json.loads(run("rollback-update"))["active"]["version"] != "1.0.0":
                 raise ValueError("Rollback failed")
-            print("PASS: signed TUF repository, two installations, activation and rollback")
+            if not any(p.is_file() and b'"version":2' in p.read_bytes().replace(b' ', b'')
+                       for p in (base / "state").rglob("*") if "root" in p.name):
+                raise RuntimeError("Root rotation did not persist")
+            print("PASS: 2-of-3 root rotation, signed upgrades, activation and rollback")
         finally:
             server.shutdown()
 
 
 if __name__ == "__main__":
+    for fault in ("expired", "removed", "changed", "quorum"):
+        with tempfile.TemporaryDirectory(prefix="certael-invalid-") as temp:
+            main(Path(sys.argv[1]).resolve(strict=True), Path(temp), fault=fault)
     if pq_fixture:
         with tempfile.TemporaryDirectory(prefix="certael-pin-") as temp:
             main(Path(sys.argv[1]).resolve(strict=True), Path(temp), omit_signature=True)

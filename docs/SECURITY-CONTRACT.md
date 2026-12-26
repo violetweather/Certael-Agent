@@ -1,6 +1,6 @@
 # Agent security contract
 
-When upgrading Agent 0.4.0-alpha.1 to 0.5.0-alpha.1, the installation owns the [shared update root](UPDATES.md#provisioning-the-shared-agent-root). Game registration grants no authority to replace that root. Preserve trusted update state across upgrades.
+When upgrading Agent 0.5.0-alpha.1 to 1.0.0, the installation owns the [shared update root](UPDATES.md#provisioning-the-shared-agent-root). Game registration grants no authority to replace that root. Preserve trusted update state across upgrades.
 
 ## What acceptance means
 

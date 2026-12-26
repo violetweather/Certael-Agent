@@ -488,6 +488,21 @@ pub fn register_existing_version(
     Ok(state)
 }
 
+/// Read-only preflight. Never changes slots or invokes automatic recovery.
+pub fn verify_installation(install_root: &Path) -> Result<ActivationState, UpdateError> {
+    let root = canonical_install_root(install_root)?;
+    let state = read_activation_state_canonical(&root)?;
+    let active = state
+        .active
+        .as_ref()
+        .ok_or(UpdateError::InvalidActivationState)?;
+    verify_slot(&root, active)?;
+    for slot in [&state.previous, &state.pending].into_iter().flatten() {
+        verify_slot(&root, slot)?;
+    }
+    Ok(state)
+}
+
 /// Resolves and re-verifies the executable selected by the atomic activation
 /// state. Launchers must call this on every start, never trust a stale path.
 pub fn active_target(install_root: &Path) -> Result<PathBuf, UpdateError> {
@@ -899,6 +914,9 @@ mod tests {
             assert_eq!(std::fs::metadata(path).unwrap().ino(), before.ino());
         }
         std::fs::write(root.join("versions/1.1.0/certael-agent"), b"tampered").unwrap();
+        let before = read_activation_state(&root).unwrap();
+        assert!(verify_installation(&root).is_err());
+        assert_eq!(read_activation_state(&root).unwrap(), before);
         let state = recover(&root).unwrap();
         assert_eq!(state.active.as_ref().unwrap().version, "1.0.0");
         assert!(state.pending.is_none());
@@ -935,7 +953,12 @@ mod tests {
             register_existing_version(&root, "1.1.0", "certael-agent", true),
             Err(UpdateError::PendingUpdate)
         ));
+        assert_eq!(verify_installation(&root).unwrap(), staged);
+        let file = root.join("versions/1.1.0/certael-agent");
+        std::fs::write(&file, b"corrupt").unwrap();
+        assert!(verify_installation(&root).is_err());
         assert_eq!(read_activation_state(&root).unwrap(), staged);
+        std::fs::write(&file, b"two").unwrap();
         assert_eq!(
             activate_pending(&root).unwrap().active.unwrap().version,
             "1.1.0"

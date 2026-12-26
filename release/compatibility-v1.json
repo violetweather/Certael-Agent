@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "product": "certael-agent",
-  "product_version": "0.5.0-alpha.1",
-  "stability": "pre-1.0",
+  "product_version": "1.0.0",
+  "stability": "stable",
   "agent_protocol_version": 1,
   "local_ipc_version": 1,
   "probe_abi_version": 1,
@@ -16,7 +16,8 @@
     "x86_64-apple-darwin"
   ],
   "notes": [
-    "Compatibility is determined by protocol and ABI versions, not by accepting every pre-1.0 release.",
+    "Compatibility is determined by protocol and ABI versions, and the operator’s signed policy.",
+    "1.0.0 Windows binaries lack Authenticode. macOS binaries lack Developer ID signing and notarization.",
     "Launch requires a signed policy, launch grant, and whole-build manifest from Certael Core.",
     "Production installs use isolated signed multi-game registrations; legacy explicit launch remains development-only.",
     "Protocol v1 health heartbeats and signed revocation frames are supported.",

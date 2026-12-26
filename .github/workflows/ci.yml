@@ -97,13 +97,13 @@ jobs:
         run: |
           set -euo pipefail
           version=$(cargo metadata --no-deps --locked --format-version 1 | jq -r '.packages[] | select(.name == "certael-agent") | .version')
-          if [[ "$version" != 0.5.0-alpha.1 ]]; then
+          if [[ "$version" != 1.0.0 ]]; then
             exec cargo audit --deny warnings
           fi
           # Keep the full audit visible and fail on any vulnerability before
           # allowing only the three Linux accessibility maintenance notices.
           cargo audit
-          echo "::warning::Agent 0.5.0-alpha.1 only: AccessKit uses zvariant (RUSTSEC-2026-0370), zbus_names (0371) and zvariant_derive (0372). Revisit with zbus 6 support."
+          echo "::warning::Agent 1.0.0 only: AccessKit uses zvariant (RUSTSEC-2026-0370), zbus_names (0371) and zvariant_derive (0372). Revisit with zbus 6 support."
           cargo audit --deny warnings --ignore RUSTSEC-2026-0370 --ignore RUSTSEC-2026-0371 --ignore RUSTSEC-2026-0372
 
   sbom:

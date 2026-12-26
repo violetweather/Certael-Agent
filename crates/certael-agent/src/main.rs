@@ -33,10 +33,7 @@ mod windows_environment;
 mod windows_launch;
 
 #[derive(Parser)]
-#[command(
-    name = "certael-agent",
-    about = "Certael user-mode integrity agent (pre-1.0)"
-)]
+#[command(name = "certael-agent", about = "Certael user-mode integrity agent")]
 struct Cli {
     #[command(subcommand)]
     command: Option<Commands>,
@@ -107,6 +104,15 @@ enum Commands {
     },
     ListGames {
         #[arg(long)]
+        registry_root: Option<PathBuf>,
+    },
+    /// Verify the activation snapshot and optional game without activating or repairing anything.
+    Doctor {
+        #[arg(long)]
+        install_root: PathBuf,
+        #[arg(long)]
+        registration_id: Option<String>,
+        #[arg(long, requires = "registration_id")]
         registry_root: Option<PathBuf>,
     },
     /// Validate an out-of-band Agent update public key before provisioning it.
@@ -321,6 +327,40 @@ fn main() -> Result<()> {
         Some(Commands::ListGames { registry_root }) => {
             for game in registry::list(&registry_root.unwrap_or_else(registry::default_root))? {
                 println!("{game}");
+            }
+        }
+        Some(Commands::Doctor {
+            install_root,
+            registration_id,
+            registry_root,
+        }) => {
+            let state = certael_agent_updater::verify_installation(&install_root)
+                .context("activation or executable verification failed; check Recovery")?;
+            let game_verified = if let Some(id) = registration_id {
+                let root = registry_root.unwrap_or_else(registry::default_root);
+                let game = registry::load(&root, &id)?;
+                let inventory = registered_inventory(&game);
+                if inventory.files.is_empty()
+                    || !verify_build_manifest(&game.game_root, &inventory)?.is_empty()
+                {
+                    bail!("registered inventory unavailable or changed; run check-game");
+                }
+                true
+            } else {
+                false
+            };
+            println!(
+                "{}",
+                serde_json::json!({
+                    "active": state.active.as_ref().map(|slot| &slot.version),
+                    "previous": state.previous.as_ref().map(|slot| &slot.version),
+                    "pending": state.pending.as_ref().map(|slot| &slot.version),
+                    "game_checked": game_verified,
+                    "ready_for_update": state.pending.is_none()
+                })
+            );
+            if state.pending.is_some() {
+                bail!("resolve the verified pending slot before another update");
             }
         }
         Some(Commands::CheckUpdatePin { path }) => {

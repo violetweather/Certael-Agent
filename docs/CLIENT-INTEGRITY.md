@@ -1,6 +1,6 @@
 # Desktop integrity trial
 
-Test optional controls after upgrading Agent 0.4.0-alpha.1 and Core 0.4.0-alpha.4 to 0.5.0-alpha.1. Start with
+Test optional controls after upgrading Agent 0.5.0-alpha.1 and Core 0.5.0-alpha.1 to 1.0.0. Start with
 [installation](INSTALLING.md) and preserve the previous version directory.
 The Agent runs in user space with no kernel driver. A game server must still
 authorize every gameplay change. Treat verification outcomes as evidence.

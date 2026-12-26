@@ -2,22 +2,28 @@
 
 <a id="platform-preview"></a>
 
-## Get the 0.5.0-alpha.1 package
+## Get the 1.0.0 package
 
-Upgrade **Agent 0.4.0-alpha.1 directly to 0.5.0-alpha.1**. Coordinate
-with the game operator upgrading Core from 0.4.0-alpha.4 to 0.5.0-alpha.1.
+Upgrade **Agent 0.5.0-alpha.1 directly to 1.0.0**. Coordinate
+with the game operator upgrading Core from 0.5.0-alpha.1 to 1.0.0.
 Only desktop modes configured for the Agent need this step.
+
+Windows Authenticode and macOS Developer ID signing and notarization are absent
+for 1.0.0. If OS or publisher policy requires them, retain the approved version.
+Do not remove a publisher pin, bypass OS warnings or weaken installation policy.
+See [rollout limitations](https://github.com/violetweather/Certael-Agent/blob/main/RELEASE-1.0.0.md).
+For an older 0.4 deployment use the [prior guide](https://github.com/violetweather/Certael-Agent/blob/v0.5.0-alpha.1/docs/INSTALLING.md) first.
 
 | Starting point | Next step |
 |---|---|
-| 0.4.0-alpha.1 installed | [Upgrade at the same prefix](#upgrade-from-04). |
+| 0.5.0-alpha.1 installed | [Upgrade at the same prefix](#upgrade-from-050-alpha1). |
 | No Agent installed | [Install on your OS](#installation-layout) or [try an empty Linux prefix](#fresh-linux-trial). |
-| 0.5.0-alpha.1 active | [Verify the game](#verify-the-upgrade). Skip installation. |
+| 1.0.0 active | [Verify the game](#verify-the-upgrade). Skip installation. |
 
-Select **v0.5.0-alpha.1** on [Agent Releases](https://github.com/violetweather/Certael-Agent/releases).
+Select **v1.0.0** on [Agent Releases](https://github.com/violetweather/Certael-Agent/releases).
 The archive names are the same across versions. Keep each tag in its own
 folder. Use the Agent checksum file and signature materials from that tag.
-If the matching package is missing or verification fails, stay on 0.4.0-alpha.1.
+If the matching package is missing or verification fails, stay on 0.5.0-alpha.1.
 
 | Platform | Archive |
 |---|---|
@@ -46,7 +52,9 @@ tar -xzf "$archive" -C "$package"
 
 <a id="upgrading-alpha1"></a>
 
-## Upgrade from 0.4
+<a id="upgrade-from-04"></a>
+
+## Upgrade from 0.5.0-alpha.1
 
 Close the game and Agent. Preserve the old version folder, stable launcher,
 activation record, game registrations, trust files and update metadata.
@@ -65,9 +73,9 @@ launcher="$prefix/bin/certael-agent"
 "$launcher" update-status --install-root "$base"
 ```
 
-Confirm `active.version` is `0.4.0-alpha.1` and `pending` is empty.
+Confirm `active.version` is `0.5.0-alpha.1` and `pending` is empty.
 If a pending slot exists, reconcile it through [the update guide](UPDATES.md#check-activation-and-rollback)
-before continuing. If the 0.5.0-alpha.1 directory already exists, inspect
+before continuing. If the 1.0.0 directory already exists, inspect
 its activation state. After a rollback follow [the return procedure](UPDATES.md#return-to-05-after-a-rollback).
 Do not delete it, change the version flag or reinstall
 over it. Otherwise run the following from the same shell.
@@ -80,8 +88,8 @@ over it. Otherwise run the following from the same shell.
 Repeat the status command as a regular player after a system-wide installation.
 Use the same absolute prefix in both shells. The player account only needs
 read and execute access to run the launcher. Keep writes with the installer.
-Expect `active.version` to be `0.5.0-alpha.1`, `previous.version` to match
-`0.4.0-alpha.1` and `pending` to be empty. Do not activate twice.
+Expect `active.version` to be `1.0.0`, `previous.version` to match
+`0.5.0-alpha.1` and `pending` to be empty. Do not activate twice.
 Proceed to [check the game](#verify-the-upgrade).
 
 ### Windows and macOS
@@ -96,7 +104,7 @@ $launcher = Join-Path $base 'certael-agent.exe'
 & $launcher update-status --install-root $base
 ```
 
-Stop if an update is pending. With 0.4.0-alpha.1 active, run the installer
+Stop if an update is pending. With 0.5.0-alpha.1 active, run the installer
 with the original prefix. Repeat the status check as a regular player in a
 new PowerShell session, setting the same variables first.
 
@@ -124,7 +132,7 @@ launcher="$prefix/bin/certael-agent"
 "$launcher" update-status --install-root "$base"
 ```
 
-Expect `active.version` to be `0.5.0-alpha.1`. To build from source instead,
+Expect `active.version` to be `1.0.0`. To build from source instead,
 run `cargo build --workspace --release --locked` at the Agent root. Use
 a complete distribution with both executables and the matching probe.
 
@@ -162,7 +170,7 @@ Set `$registrationId` to a verified game ID from the list.
 
 ## Installation layout
 
-These commands are for a new system-wide installation. Existing installations should use [the upgrade steps](#upgrade-from-04).
+These commands are for a new system-wide installation. Existing installations should use [the upgrade steps](#upgrade-from-050-alpha1).
 The Agent is installed once per computer. Games do not copy it into their own
 directory. The base install has no game-specific global trust store. Each game
 is added through a signed registration binding its public verification keys,
@@ -251,3 +259,22 @@ overwriting a running executable. See [UPDATES.md](UPDATES.md).
 Use registrations from a verified publisher. Keep private keys outside the
 installation. If game registration fails, inspect the active slot before
 retrying. The Agent installer can activate a slot before registering a game.
+
+## Diagnose a source build
+
+Use the **direct binary** from the verified 1.0.0 archive. A stable launcher can
+attempt automatic recovery before it starts the selected binary. The diagnostic
+itself makes no repairs or activation changes.
+
+```sh
+target/release/certael-agent doctor --install-root "$ROOT"
+target/release/certael-agent doctor --install-root "$ROOT" --registration-id "$GAME"
+```
+
+Use the directory that holds activation.json. All recorded slots must match
+their expected file hashes. With a registration, the signed game inventory
+must also be present and match. A verified pending update prints a summary
+and returns a failure exit code until it is resolved. A missing previous
+slot on a new installation is normal. A listed but damaged previous slot
+requires attention even when the active copy is healthy. Only the regular
+protected launch verifies admission, live policy and server challenges.
