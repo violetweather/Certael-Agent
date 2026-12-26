@@ -4,6 +4,11 @@ All notable changes to Certael Agent are documented here.
 
 ## [Unreleased]
 
+- Added a read-only `doctor` command for installed slots and optional game inventories.
+- Added offline assembly of public TUF roots with detached Ed25519 signatures.
+  The Linux update trial now rotates all root keys and checks expired metadata,
+  missing and changed targets, and an incomplete signing quorum.
+
 ## [0.5.0-alpha.1] - 2026-12-14
 
 - Updated the signature, TLS, JSON and desktop dependencies. Linux screen-reader support still depends on the standalone zvariant, zbus_names and zvariant_derive packages. CI reports these three maintenance notices for this alpha and rejects all other warnings.

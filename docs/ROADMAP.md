@@ -2,6 +2,10 @@
 
 The Linux 0.5.0-alpha.1 installer trial covers a fresh prefix, a direct upgrade from 0.4.0-alpha.1 and rollback to that slot. The [local signed fixture](UPDATES.md#check-activation-and-rollback) uses temporary keys. These checks leave production custody and cross-platform evidence open.
 
+The development branch exercises the full offline signing threshold using
+disposable public metadata and the real updater. The [ceremony](TUF-CEREMONY.md)
+still needs distinct human custodians and independent verification.
+
 This repository remains pre-1.0 until every gate has published evidence.
 
 - [x] Separate repository and license boundary

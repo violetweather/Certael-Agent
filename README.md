@@ -69,6 +69,12 @@ rollback. A pending update must be resolved first. See [update recovery](docs/UP
 private and the game server's role. Tab moves between controls. Enter or
 Space activates the focused button.
 
+## Development branch tools
+
+The next build adds [installation diagnostics](docs/INSTALLING.md#diagnose-a-source-build)
+and [offline root assembly](docs/TUF-CEREMONY.md#assemble-a-public-root).
+Use the source build when following those instructions. Published alpha downloads stay unchanged.
+
 ## Build from source
 
 ```bash

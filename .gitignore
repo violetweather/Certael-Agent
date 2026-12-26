@@ -6,3 +6,5 @@
 *.pem
 *.key
 
+__pycache__/
+**/target/

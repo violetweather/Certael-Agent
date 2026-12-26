@@ -251,3 +251,22 @@ overwriting a running executable. See [UPDATES.md](UPDATES.md).
 Use registrations from a verified publisher. Keep private keys outside the
 installation. If game registration fails, inspect the active slot before
 retrying. The Agent installer can activate a slot before registering a game.
+
+## Diagnose a source build
+
+Use the **direct binary** from the development build. A stable launcher can
+attempt automatic recovery before it starts the selected binary. The diagnostic
+itself makes no repairs or activation changes.
+
+```sh
+target/release/certael-agent doctor --install-root "$ROOT"
+target/release/certael-agent doctor --install-root "$ROOT" --registration-id "$GAME"
+```
+
+Use the directory that holds activation.json. All recorded slots must match
+their expected file hashes. With a registration, the signed game inventory
+must also be present and match. A verified pending update prints a summary
+and returns a failure exit code until it is resolved. A missing previous
+slot on a new installation is normal. A listed but damaged previous slot
+requires attention even when the active copy is healthy. Only the regular
+protected launch verifies admission, live policy and server challenges.

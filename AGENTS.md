@@ -47,3 +47,11 @@ Skip desktop setup for modes that do not use the companion.
    contents and capture checksums before distributing a staging build.
    Report untested operating systems and follow [release evidence](docs/ROADMAP.md)
    for production. Label unsigned staging builds explicitly.
+
+## Development branch checks
+
+With a new source binary, run `doctor --install-root <root>` directly before a staged
+update. Include `--registration-id <id>` to verify the game inventory. Check the exit
+status. Never infer successful admission from a local inventory check. Keep
+`scripts/root_ceremony.py` on an offline machine and give it public data only.
+Use disposable keys in the signed update rehearsal. Do not use them for deployment.
